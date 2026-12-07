@@ -85,7 +85,10 @@ export const ALL_ENTITY_TYPES = [
 	'purchase_order_item',
 	'purchase_order_payment',
 	'purchase_order_early_payment_benefit',
-	'support_ticket'
+	'support_ticket',
+	'cashea_plan',
+	'cashea_order',
+	'cashea_settlement'
 ] as const;
 
 export type EntityType = (typeof ALL_ENTITY_TYPES)[number];

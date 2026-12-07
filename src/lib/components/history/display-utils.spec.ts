@@ -41,3 +41,14 @@ describe('getFieldLabel for sale_payment', () => {
 		expect(getFieldLabel('sale_payment', 'voidedById')).toBe('Anulado por');
 	});
 });
+
+describe('getFieldLabel for Cashea entities', () => {
+	it('maps cashea_plan, cashea_order, cashea_settlement, and sale.casheaFinancedAmountUsd labels', () => {
+		expect(getFieldLabel('sale', 'casheaFinancedAmountUsd')).toBe('Financiado con Cashea ($)');
+		expect(getFieldLabel('cashea_plan', 'techServiceRatePct')).toBe('% Servicio tecnológico');
+		expect(getFieldLabel('cashea_plan', 'factoringRatePct')).toBe('% Factoring');
+		expect(getFieldLabel('cashea_order', 'financedAmountUsd')).toBe('Monto financiado ($)');
+		expect(getFieldLabel('cashea_settlement', 'actualReceivedUsd')).toBe('Monto recibido ($)');
+		expect(getFieldLabel('cashea_settlement', 'manualAdjustmentUsd')).toBe('Ajuste manual ($)');
+	});
+});

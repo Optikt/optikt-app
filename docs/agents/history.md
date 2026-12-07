@@ -14,7 +14,7 @@ Audit trail field-level por entidad: modal de historial con diff de valores (old
 ## Reglas de dominio / invarianzas
 
 - `changeHistory.changes` es JSONB `{field: {old,new}}` + snapshot opcional pre-cambio (`schema/changeHistory.ts:39-40`); `changedById` es `set null` — el registro sobrevive al borrado del usuario.
-- ⚠️ `ALL_ENTITY_TYPES` (`schema/changeHistory.ts:64-89`, lista escrita a mano de 25 tipos) es la fuente de verdad tanto del schema como del enum de `trash` (`DeletedEntityType`) — **agregar nuevas entidades auditadas exige actualizarla**, no la olvides.
+- ⚠️ `ALL_ENTITY_TYPES` (`schema/changeHistory.ts:64-92`, lista escrita a mano de 28 tipos incluyendo `cashea_plan`, `cashea_order`, `cashea_settlement`) es la fuente de verdad tanto del schema como del enum de `trash` (`DeletedEntityType`) — **agregar nuevas entidades auditadas exige actualizarla**, no la olvides.
 - Enums de entityType y cambio de label: tocar `schema/changeHistory.ts` y `remote/history.remote.ts:40-65` (validación).
 
 - Agrupación por persona: `logCustom('sale'|'quote', id, 'update', { personGroups, primaryLens })` con texto legible (`summarizeGroups`); etiquetas en `display-utils.ts`; el timeline lo muestra como «Agrupación por persona actualizada» (`isGroupsOnlyChange`, `utils/saleDetail.ts`).

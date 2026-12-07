@@ -78,6 +78,8 @@ export const sales = pgTable(
 		paidAmountBcvUsd: doublePrecision('paid_amount_bcv_usd').notNull().default(0),
 		/** True when the sale was financed through Cashea (buy-now-pay-later). */
 		isCashea: boolean('is_cashea').notNull().default(false),
+		/** Denormalized USD BCV amount financed by Cashea (0 for regular or cancelled sales). */
+		casheaFinancedAmountUsd: doublePrecision('cashea_financed_amount_usd').notNull().default(0),
 		/**
 		 * LENS_PAIR line whose prescription is the customer's current one ("fórmula principal").
 		 * Null = the sale created/overwrote no customer prescription (multi-person sales).

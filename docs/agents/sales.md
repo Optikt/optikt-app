@@ -24,7 +24,7 @@ Owner rules: el consumo FIFO de venta vive acá pero delega en `inventory` (`con
 
 **Pagos** (`server/sales/addSalePayment.ts`, `queries/sales/payments.ts`)
 
-- `paidAmountBcvUsd` **siempre se recalcula** desde la suma de pagos no-voided (`recalcSalePaidAmount`, `queries/sales/payments.ts:89-103`) — nunca incremental.
+- `paidAmountBcvUsd` **siempre se recalcula** desde la suma de pagos no-voided (`recalcSalePaidAmount`, `queries/sales/payments.ts:89-103`) — nunca incremental. Solo contabiliza cobros directos en tienda (contado + inicial de Cashea); el tramo financiado por Cashea vive en `sales.casheaFinancedAmountUsd` (sincronizado con `cashea_orders`, ver `docs/agents/cashea.md`).
 - `amountBcvUsd` es el que **ingresa el usuario en USD** (evita drift de float; `addSalePayment.ts:19-21`). Métodos Bs no requieren `exchangeRate`; los extranjeros sí; `bcvRate` siempre obligatoria (`addSalePayment.ts:23-25`, `schema/sales.ts:287-297`).
 - El pago se registra vía factory `submitSalePayment` (`server/payments/salePayments.ts:21-43`): insert + recalc en la MISMA tx del caller.
 - Void = soft-delete con `voidedAt` (idempotente) + `voidedById`/`voidReason` obligatorios (`VoidPaymentSchema.reason` 1–500; mig. `0051`); encontrar el pago exige que pertenezca a la venta y esté sin void (cross-sale void rechazado).

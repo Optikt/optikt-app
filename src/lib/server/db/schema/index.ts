@@ -28,6 +28,7 @@ export * from './inventoryCount';
 
 // Cash & Finances
 export * from './cashExpenses';
+export * from './cashea';
 
 // Support
 export * from './supportTickets';
