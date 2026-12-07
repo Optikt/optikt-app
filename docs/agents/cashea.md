@@ -1,0 +1,54 @@
+# cashea (AGENTS.md de dominio)
+
+> Ver root `AGENTS.md` para reglas globales. Este doc solo agrega reglas de este dominio.
+> Mapeo ruta→dominio: `scripts/agents-domains.json`. El check de CI avisa si este doc queda desincronizado.
+
+## Purpose
+
+Gestión integral del canal de financiamiento Cashea (Venezuela): catálogo configurable de planes/campañas con snapshot inmutable por orden, generación automática de cuentas por cobrar en tramos (`3`, `6` o `9` cuotas) por ciclos semanales Lunes–Domingo y conciliación bancaria de lotes semanales (BNC). Especificación maestra: `docs/specs/cashea-architecture.md`.
+
+## Scope
+
+`src/lib/components/cashea/**`, `src/routes/(app)/cashea/**`, `src/lib/remote/cashea/**`, `src/lib/server/cashea/**`, `src/lib/server/db/queries/cashea/**`, `src/lib/schemas/cashea*`, `src/lib/server/db/schema/cashea.ts`, `src/lib/shared/cashea*`, `src/lib/shared/enums/casheaTypes.ts`.
+
+Owner rules:
+
+- `sale_payments` pertenece exclusivamente a `sales` para cobros directos en tienda (contado + inicial de Cashea). ⚠️ **Prohibido insertar liquidaciones de lotes Cashea en `sale_payments`**.
+- `sales.cashea_financed_amount_usd` se mantiene sincronizado en la misma `db.transaction(tx)` con `cashea_orders.financed_amount_usd` (`0` si no aplica o si la venta se cancela).
+
+## Reglas de dominio / invarianzas
+
+**Planes (`cashea_plans`, `server/cashea/plansCore.ts`)**
+
+- Solo `ADMIN` y `MANAGER` pueden crear, editar, activar/desactivar o marcar el plan predeterminado (`plansCore.ts`, `remote/cashea/plans.remote.ts`); lectura de planes activos abierta a usuarios autenticados (`requireAuth`) para el wizard de ventas.
+- ⚠️ Los planes **nunca se eliminan físicamente** (`ON DELETE RESTRICT` desde `cashea_orders.plan_id`): las campañas históricas (ej. `CLUB_6_SEP_4_4`, `VENEZUELA_CREO_EN_TI_4_24`) se mantienen con `isActive = false` para preservar integridad histórica sin aparecer en el selector diario.
+- Exactamente un plan activo puede tener `isDefault = true` (índice único parcial `uq_cashea_plans_single_active_default` + limpieza atómica `clearDefaultCasheaPlans` en la misma `tx`). Desactivar el plan predeterminado actual está bloqueado hasta promover otro.
+- Updates parciales DT26: `defaultInitialPct` distingue `0` (`0%` sin inicial, ej. `NIVEL_6`), `null` (libre según nivel del comprador, ej. `PRIMEROS_6`) y `undefined` (no modificar).
+
+**Ciclos semanales, tramos y comisiones (`shared/casheaCalculations.ts`)**
+
+- ⚠️ **Día de negocio en Caracas:** `orderDate` siempre se extrae en `America/Caracas` (`toCaracasISODate` en `src/lib/dates.ts`). Ciclo semanal: Lunes (`cycleStartDate`) a Domingo (`cycleEndDate = +6d`), depósito estimado Martes (`expectedPayoutDate = +8d`).
+- **Partición de tramos:** `N = installmentsCount / 3` (`+0`, `+6`, `+12` semanas = `+0`, `+42`, `+84` días).
+  - 6 cuotas `< 2026-10-19` (`LEGACY_HALF`): `Tramo 1 = r2(financed / 2)`, `Tramo 2 = r2(financed - Tramo 1)`.
+  - 6 o 9 cuotas `>= 2026-10-19` (`POST_2026_10_19`): primeros `N - 1` tramos = `r2((Math.floor((financed / installmentsCount) * 100 + 1e-9) / 100) * 3)`; último tramo absorbe `r2(financed - sumPrior)`. Siempre `Σ grossAmountUsd === financedAmountUsd`.
+- ⚠️ **Redondeo simétrico y nivel Lote Semanal (`computeCasheaBatchTotals`):**
+  - `r2(v)` es simétrico respecto al signo (`Math.sign(v) * Math.round((Math.abs(v) + Number.EPSILON) * 100) / 100 || 0`).
+  - Retención ISLR (2%): `r2(Math.max(0, base * (islrPct / 100) - 0.0001))` (trunca medios centavos `.XX5` como Cashea).
+  - Los montos por tramo en `cashea_tranches` son estimaciones visuales individuales; la proyección de lote y `cashea_settlements` calculan **IVA, ISLR y Factoring (`SUMPRODUCT` sin redondeo intermedio por tramo) sobre el agregado del lote semanal**.
+- En `cashea_settlements`: `actualReceivedUsd` es canónico obligatorio; `receivedAmountVes` y `settlementExchangeRate` son opcionales (`null` cuando se concilia con Reporte Semanal USD antes de nota bancaria en Bs); `manualAdjustmentUsd` absorbe notas de débito post-lote sin mutar cierres históricos.
+
+## Patrones locales
+
+- Patrón shell/core (DT9): lógica transaccional en `src/lib/server/cashea/*Core.ts` con `ActionContext` explícito; remotes en `src/lib/remote/cashea/*.remote.ts` solo validan auth y delegan.
+- Política No Barrels estricta: ningún `index.ts` en `components/cashea`, `remote/cashea` ni `queries/cashea`.
+
+## Testing
+
+- Unit puro: `src/lib/shared/casheaCalculations.spec.ts` (verificado contra filas reales de `Control_Cashea_Optikt_Definitivo.xlsx`, bordes IEEE-754, ISLR `.XX5`, rollover domingo 22:30 VET y `SUMPRODUCT` de lote) y `src/lib/schemas/cashea.spec.ts`.
+- Integración DB real (Testcontainers Postgres 16 + migraciones): `src/lib/server/cashea/plansCore.int.spec.ts`.
+
+## Known gaps / tech debt
+
+- 🟡 PRs 2–5 pendientes de integrar sobre estas fundaciones (`docs/specs/cashea-architecture.md` §3): flujo de ventas/recibos (PR 2), vista de lotes semanales `/cashea` (PR 3, hoy `/cashea` redirige a `/cashea/plans`), integración P&L `/cash` y reportes (PR 4), y script de backfill/limpieza del Excel (PR 5).
+
+## Planes completados

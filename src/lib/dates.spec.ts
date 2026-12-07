@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest';
-import { composeBusinessTimestamp, calculateAge } from './dates';
+import {
+	composeBusinessTimestamp,
+	calculateAge,
+	toCaracasISODate,
+	addISODays,
+	isoWeekday
+} from './dates';
 
 describe('composeBusinessTimestamp', () => {
 	it('combines form day with submit time in Caracas (UTC-4)', () => {
@@ -53,5 +59,26 @@ describe('calculateAge', () => {
 		const today = new Date();
 		const iso = `${today.getFullYear() - 26}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
 		expect(calculateAge(iso)).toBe(26);
+	});
+});
+
+describe('Caracas ISO date & calendar helpers', () => {
+	it('preserves plain YYYY-MM-DD strings without timezone shift', () => {
+		expect(toCaracasISODate('2026-08-26')).toBe('2026-08-26');
+	});
+
+	it('extracts Caracas calendar day on Sunday late-night sales (02:30Z Monday = 22:30 VET Sunday)', () => {
+		expect(toCaracasISODate('2026-11-30T02:30:00.000Z')).toBe('2026-11-29');
+		expect(toCaracasISODate('2026-11-30T03:59:59.000Z')).toBe('2026-11-29');
+		expect(toCaracasISODate('2026-11-30T04:00:00.000Z')).toBe('2026-11-30');
+	});
+
+	it('adds calendar days and computes ISO weekday (1 = Monday .. 7 = Sunday) deterministically', () => {
+		expect(isoWeekday('2026-08-24')).toBe(1); // Monday
+		expect(isoWeekday('2026-08-26')).toBe(3); // Wednesday
+		expect(isoWeekday('2026-08-30')).toBe(7); // Sunday
+		expect(addISODays('2026-08-24', 6)).toBe('2026-08-30');
+		expect(addISODays('2026-08-24', 8)).toBe('2026-09-01');
+		expect(addISODays('2026-08-24', 42)).toBe('2026-10-05');
 	});
 });

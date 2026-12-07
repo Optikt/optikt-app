@@ -137,6 +137,51 @@ export function composeBusinessTimestamp(dayISO: string, at: Date = nowUTC()): s
 	return new Date(`${day}T${time}-04:00`).toISOString();
 }
 
+/**
+ * Extract the calendar day ("YYYY-MM-DD") in America/Caracas (UTC-4).
+ * - Plain "YYYY-MM-DD" strings are returned verbatim without timezone shift.
+ * - Full ISO/Postgres timestamps (e.g. "2026-11-30T02:30:00.000Z" or
+ *   "2026-11-30 02:30:00+00") are converted to Caracas wall-clock date first,
+ *   so Sunday 22:30 VET stays on Sunday instead of rolling into Monday UTC.
+ */
+export function toCaracasISODate(isoOrDate: string): string {
+	const trimmed = isoOrDate.trim();
+	if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+	const normalized = trimmed.replace(' ', 'T').replace(/\+00$/, 'Z');
+	const parsed = new Date(normalized);
+	if (Number.isNaN(parsed.getTime())) {
+		throw new Error(`Invalid date value: ${isoOrDate}`);
+	}
+	const parts = new Intl.DateTimeFormat('en-US', {
+		timeZone: 'America/Caracas',
+		year: 'numeric',
+		month: '2-digit',
+		day: '2-digit'
+	}).formatToParts(parsed);
+	const year = parts.find((p) => p.type === 'year')?.value;
+	const month = parts.find((p) => p.type === 'month')?.value;
+	const day = parts.find((p) => p.type === 'day')?.value;
+	return `${year}-${month}-${day}`;
+}
+
+/**
+ * Add signed calendar days to an ISO date ("YYYY-MM-DD") using pure UTC calendar
+ * arithmetic (immune to server local TZ / DST).
+ */
+export function addISODays(isoDate: string, days: number): string {
+	const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number);
+	return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10);
+}
+
+/**
+ * ISO-8601 day of week for an ISO date ("YYYY-MM-DD"): 1 = Monday .. 7 = Sunday.
+ */
+export function isoWeekday(isoDate: string): number {
+	const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number);
+	const day = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+	return day === 0 ? 7 : day;
+}
+
 // ---------------------------------------------------------------------------
 // Domain helpers
 // ---------------------------------------------------------------------------
