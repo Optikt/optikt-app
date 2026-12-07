@@ -1,3 +1,4 @@
+import path from 'node:path';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
@@ -20,7 +21,7 @@ export default defineConfig({
 				'**/PLAN.md',
 				'**/AGENTS.md',
 				'**/docs/**',
-				'**/plans/**',
+				path.resolve('plans/**'),
 				'**/drizzle/**',
 				'**/.codebase-memory/**'
 			]
