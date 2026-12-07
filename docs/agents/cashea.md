@@ -44,7 +44,7 @@ Owner rules:
 
 ## Testing
 
-- Unit puro: `src/lib/shared/casheaCalculations.spec.ts` (verificado contra filas reales de `Control_Cashea_Optikt_Definitivo.xlsx`, bordes IEEE-754, ISLR `.XX5`, rollover domingo 22:30 VET y `SUMPRODUCT` de lote) y `src/lib/schemas/cashea.spec.ts`.
+- Unit puro: `src/lib/shared/casheaCalculations.spec.ts` (verificado contra filas reales de `Control_Cashea_Optikt_Definitivo.xlsx`, bordes IEEE-754, ISLR `.XX5`, rollover domingo 22:30 VET y `SUMPRODUCT` de lote), `src/lib/schemas/cashea.spec.ts`, `src/lib/server/cashea/plansCore.spec.ts` y `src/lib/components/cashea/plans/casheaPlanForm.spec.ts`.
 - Integración DB real (Testcontainers Postgres 16 + migraciones): `src/lib/server/cashea/plansCore.int.spec.ts`.
 
 ## Known gaps / tech debt

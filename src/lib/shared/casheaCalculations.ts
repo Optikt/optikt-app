@@ -7,23 +7,14 @@ import {
 	type CasheaTruncationRule
 } from '$lib/shared/enums/casheaTypes';
 
-// ============================================================================
-// TYPES
-// ============================================================================
-
 export interface CasheaCycleDates {
-	/** Calendar day in America/Caracas ("YYYY-MM-DD"). */
 	orderDate: string;
-	/** ISO Monday of the weekly cycle ("YYYY-MM-DD"). */
 	cycleStartDate: string;
-	/** ISO Sunday of the weekly cycle ("YYYY-MM-DD", +6 days). */
 	cycleEndDate: string;
-	/** Expected Tuesday bank settlement date ("YYYY-MM-DD", +8 days). */
 	expectedPayoutDate: string;
 }
 
 export interface CasheaOrderCalcInput {
-	/** Order timestamp or "YYYY-MM-DD" date (interpreted in America/Caracas). */
 	orderDate: string;
 	orderTotalUsd: number;
 	initialAmountUsd: number;
@@ -32,7 +23,6 @@ export interface CasheaOrderCalcInput {
 	factoringRatePct: number;
 	ivaRatePct?: number;
 	islrRetentionRatePct?: number;
-	/** Optional explicit override (e.g. historical audit assertions). */
 	truncationRuleOverride?: CasheaTruncationRule;
 }
 
@@ -71,7 +61,6 @@ export interface CasheaOrderCalcResult {
 export interface CasheaBatchTrancheInput {
 	trancheNumber: number;
 	grossAmountUsd: number;
-	/** Order-level rounded tech service base (only applied when trancheNumber === 1). */
 	techServiceBaseUsd: number;
 	snapshotFactoringRatePct: number;
 	snapshotIvaRatePct?: number;
@@ -96,19 +85,10 @@ export interface CasheaBatchCalcResult {
 	manualAdjustmentUsd: number;
 	adjustedExpectedNetUsd: number;
 	roundingAdjustmentUsd: number;
-	/** Net financial commission cost for P&L: totalCommissionsUsd - roundingAdjustmentUsd. */
 	casheaCommissionsNetUsd: number;
 }
 
-// ============================================================================
-// ROUNDING & CALENDAR HELPERS
-// ============================================================================
-
-/**
- * Symmetric 2-decimal currency rounding.
- * Symmetric on negative values (for manualAdjustmentUsd and roundingAdjustmentUsd)
- * and normalizes -0 to +0.
- */
+/** Symmetric 2-decimal currency rounding (handles negative adjustments cleanly and normalizes -0 to 0). */
 export function r2(value: number): number {
 	if (value === 0) return 0;
 	const sign = value < 0 ? -1 : 1;
@@ -116,10 +96,7 @@ export function r2(value: number): number {
 	return rounded === 0 ? 0 : rounded;
 }
 
-/**
- * Truncate (ROUNDDOWN) a non-negative dollar amount to 2 decimal places,
- * guarded with +1e-9 against IEEE-754 representation drift (e.g. 26.88 / 6 * 100 = 447.99999999999994).
- */
+/** Truncate (ROUNDDOWN) to 2 decimals with +1e-9 IEEE-754 guard (e.g. 26.88 / 6 * 100). */
 export function floor2(value: number): number {
 	if (value <= 0) return 0;
 	return Math.floor(value * 100 + 1e-9) / 100;
@@ -135,24 +112,17 @@ export function computeCasheaCycleDates(
 	cycleOffsetWeeks = 0
 ): CasheaCycleDates {
 	const orderDate = toCaracasISODate(orderDateOrTimestamp);
-	const weekday = isoWeekday(orderDate); // 1 (Mon) .. 7 (Sun)
-	const baseMonday = addISODays(orderDate, -(weekday - 1));
+	const baseMonday = addISODays(orderDate, -(isoWeekday(orderDate) - 1));
 	const cycleStartDate = addISODays(baseMonday, cycleOffsetWeeks * 7);
-	const cycleEndDate = addISODays(cycleStartDate, 6);
-	const expectedPayoutDate = addISODays(cycleStartDate, 8);
-
 	return {
 		orderDate,
 		cycleStartDate,
-		cycleEndDate,
-		expectedPayoutDate
+		cycleEndDate: addISODays(cycleStartDate, 6),
+		expectedPayoutDate: addISODays(cycleStartDate, 8)
 	};
 }
 
-/**
- * Cashea ISLR retention (2% default): truncates exact half-cent .XX5 down,
- * matching Excel formula `ROUND(MAX(0, base * rate - 0.0001), 2)`.
- */
+/** Cashea ISLR retention: truncates half-cent .XX5 down (`ROUND(MAX(0, base * rate - 0.0001), 2)`). */
 export function computeCasheaIslrUsd(
 	techServiceBaseUsd: number,
 	islrRetentionRatePct = DEFAULT_CASHEA_ISLR_RETENTION_RATE_PCT
@@ -160,10 +130,6 @@ export function computeCasheaIslrUsd(
 	if (techServiceBaseUsd <= 0 || islrRetentionRatePct <= 0) return 0;
 	return r2(Math.max(0, techServiceBaseUsd * (islrRetentionRatePct / 100) - 0.0001));
 }
-
-// ============================================================================
-// ORDER & TRANCHE BREAKDOWN (INDIVIDUAL SNAPSHOT / ESTIMATE)
-// ============================================================================
 
 export function computeCasheaOrderBreakdown(input: CasheaOrderCalcInput): CasheaOrderCalcResult {
 	const orderDate = toCaracasISODate(input.orderDate);
@@ -173,10 +139,8 @@ export function computeCasheaOrderBreakdown(input: CasheaOrderCalcInput): Cashea
 	const ivaRatePct = input.ivaRatePct ?? DEFAULT_CASHEA_IVA_RATE_PCT;
 	const islrRetentionRatePct = input.islrRetentionRatePct ?? DEFAULT_CASHEA_ISLR_RETENTION_RATE_PCT;
 	const truncationRule = input.truncationRuleOverride ?? resolveCasheaTruncationRule(orderDate);
-
 	const tranchesCount = input.installmentsCount / 3;
 
-	// Order-level Tech Service (charged 100% in Tranche 1)
 	const techServiceBaseUsd = r2(orderTotalUsd * (input.techServiceRatePct / 100));
 	const techServiceIvaUsd = r2(techServiceBaseUsd * (ivaRatePct / 100));
 	const techServiceIslrRetainedUsd = computeCasheaIslrUsd(techServiceBaseUsd, islrRetentionRatePct);
@@ -184,7 +148,6 @@ export function computeCasheaOrderBreakdown(input: CasheaOrderCalcInput): Cashea
 		techServiceBaseUsd + techServiceIvaUsd - techServiceIslrRetainedUsd
 	);
 
-	// Split financedAmountUsd across tranches guaranteeing sum(grossAmountUsd) === financedAmountUsd
 	const grossTranches: number[] = [];
 	if (tranchesCount === 1) {
 		grossTranches.push(financedAmountUsd);
@@ -206,13 +169,8 @@ export function computeCasheaOrderBreakdown(input: CasheaOrderCalcInput): Cashea
 		const cycleOffsetWeeks = idx * 6;
 		const dates = computeCasheaCycleDates(orderDate, cycleOffsetWeeks);
 		const isFirst = trancheNumber === 1;
-
-		const trTechBase = isFirst ? techServiceBaseUsd : 0;
-		const trTechIva = isFirst ? techServiceIvaUsd : 0;
-		const trTechIslr = isFirst ? techServiceIslrRetainedUsd : 0;
 		const trTechTotal = isFirst ? techServiceTotalUsd : 0;
 		const factoringFeeUsd = r2(grossAmountUsd * (input.factoringRatePct / 100));
-		const expectedNetUsd = r2(grossAmountUsd - trTechTotal - factoringFeeUsd);
 
 		return {
 			trancheNumber,
@@ -222,18 +180,16 @@ export function computeCasheaOrderBreakdown(input: CasheaOrderCalcInput): Cashea
 			cycleEndDate: dates.cycleEndDate,
 			expectedPayoutDate: dates.expectedPayoutDate,
 			grossAmountUsd,
-			techServiceBaseUsd: trTechBase,
-			techServiceIvaUsd: trTechIva,
-			techServiceIslrRetainedUsd: trTechIslr,
+			techServiceBaseUsd: isFirst ? techServiceBaseUsd : 0,
+			techServiceIvaUsd: isFirst ? techServiceIvaUsd : 0,
+			techServiceIslrRetainedUsd: isFirst ? techServiceIslrRetainedUsd : 0,
 			techServiceTotalUsd: trTechTotal,
 			factoringFeeUsd,
-			expectedNetUsd
+			expectedNetUsd: r2(grossAmountUsd - trTechTotal - factoringFeeUsd)
 		};
 	});
 
 	const totalFactoringFeeUsd = r2(tranches.reduce((acc, t) => acc + t.factoringFeeUsd, 0));
-	const totalExpectedNetUsd = r2(financedAmountUsd - techServiceTotalUsd - totalFactoringFeeUsd);
-
 	return {
 		orderDate,
 		truncationRule,
@@ -246,22 +202,12 @@ export function computeCasheaOrderBreakdown(input: CasheaOrderCalcInput): Cashea
 		techServiceIslrRetainedUsd,
 		techServiceTotalUsd,
 		totalFactoringFeeUsd,
-		totalExpectedNetUsd,
+		totalExpectedNetUsd: r2(financedAmountUsd - techServiceTotalUsd - totalFactoringFeeUsd),
 		tranches
 	};
 }
 
-// ============================================================================
-// WEEKLY BATCH AGGREGATION (AUTHORITATIVE SETTLEMENT MATH — SUMPRODUCT)
-// ============================================================================
-
-/**
- * Authoritative weekly batch totals matching `Proyeccion_Lotes_Semanales`:
- * - Tech service base: sum of Tranche 1 rounded bases.
- * - IVA & ISLR (-0.0001): computed once on the batch aggregated base.
- * - Factoring: SUMPRODUCT(grossAmountUsd, factoringRatePct/100) without intermediate rounding,
- *   rounded once at the batch level.
- */
+/** Authoritative weekly batch totals matching `Proyeccion_Lotes_Semanales` (batch-level IVA/ISLR and SUMPRODUCT factoring). */
 export function computeCasheaBatchTotals(
 	tranches: readonly CasheaBatchTrancheInput[],
 	opts: CasheaBatchCalcOptions = {}
@@ -275,7 +221,6 @@ export function computeCasheaBatchTotals(
 	for (const t of tranches) {
 		grossFinancedRaw += t.grossAmountUsd;
 		factoringRaw += t.grossAmountUsd * (t.snapshotFactoringRatePct / 100);
-
 		if (t.trancheNumber === 1 && t.techServiceBaseUsd > 0) {
 			const ivaPct = t.snapshotIvaRatePct ?? DEFAULT_CASHEA_IVA_RATE_PCT;
 			const islrPct = t.snapshotIslrRetentionRatePct ?? DEFAULT_CASHEA_ISLR_RETENTION_RATE_PCT;
@@ -295,14 +240,12 @@ export function computeCasheaBatchTotals(
 	const factoringTotalUsd = r2(factoringRaw);
 	const totalCommissionsUsd = r2(techServiceTotalUsd + factoringTotalUsd);
 	const expectedNetUsd = r2(grossFinancedUsd - totalCommissionsUsd);
-
 	const manualAdjustmentUsd = r2(opts.manualAdjustmentUsd ?? 0);
 	const adjustedExpectedNetUsd = r2(expectedNetUsd + manualAdjustmentUsd);
 	const roundingAdjustmentUsd =
 		opts.actualReceivedUsd !== undefined
 			? r2(r2(opts.actualReceivedUsd) - adjustedExpectedNetUsd)
 			: 0;
-	const casheaCommissionsNetUsd = r2(totalCommissionsUsd - roundingAdjustmentUsd);
 
 	return {
 		tranchesCount: tranches.length,
@@ -317,6 +260,6 @@ export function computeCasheaBatchTotals(
 		manualAdjustmentUsd,
 		adjustedExpectedNetUsd,
 		roundingAdjustmentUsd,
-		casheaCommissionsNetUsd
+		casheaCommissionsNetUsd: r2(totalCommissionsUsd - roundingAdjustmentUsd)
 	};
 }

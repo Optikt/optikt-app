@@ -21,6 +21,7 @@ export type NavRoute = (typeof NAV_ITEMS)[number]['href'];
 
 /** Admin/manager sidebar items */
 export const ADMIN_ITEMS = [
+	{ href: '/cashea', label: 'Cashea', icon: 'cashea' },
 	{ href: '/purchases', label: 'Compras', icon: 'purchases' },
 	{ href: '/cash', label: 'Caja', icon: 'wallet' },
 	{ href: '/reports', label: 'Reportes', icon: 'reports' }
@@ -36,7 +37,7 @@ export const SUPER_ADMIN_ITEMS = [
 export type SuperAdminRoute = (typeof SUPER_ADMIN_ITEMS)[number]['href'];
 
 /** Extra routes used in non-sidebar components */
-export const ADDITIONAL_ROUTES = ['/quotes/new', '/customers/new'] as const;
+export const ADDITIONAL_ROUTES = ['/quotes/new', '/customers/new', '/cashea/plans'] as const;
 export type AdditionalRoute = (typeof ADDITIONAL_ROUTES)[number];
 
 /** All static routes in the app */

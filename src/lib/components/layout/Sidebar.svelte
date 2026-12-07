@@ -14,6 +14,7 @@
 		FileText,
 		ClipboardCheck,
 		ClipboardList,
+		CreditCard,
 		HandCoins,
 		HardDrive,
 		Wallet,
@@ -49,6 +50,7 @@
 		shield: Shield,
 		quotes: FileText,
 		purchases: ClipboardList,
+		cashea: CreditCard,
 		'clipboard-check': ClipboardCheck,
 		receivables: HandCoins,
 		wallet: Wallet,
@@ -90,6 +92,7 @@
 				href={item.href}
 				label={item.label}
 				icon={iconMap[item.icon]}
+				matchSubPaths
 				collapsed={compact}
 				{onSelect}
 			/>
@@ -102,6 +105,7 @@
 				href={item.href}
 				label={item.label}
 				icon={iconMap[item.icon]}
+				matchSubPaths
 				collapsed={compact}
 				{onSelect}
 			/>
