@@ -126,6 +126,65 @@ export function getCasheaPlanMissingItems(draft: CasheaPlanDraft): string[] {
 	return missing;
 }
 
+export interface CasheaPlanPayload {
+	code: string;
+	name: string;
+	description: string;
+	techServiceRatePct: number;
+	factoringRatePct: number;
+	ivaRatePct: number;
+	islrRetentionRatePct: number;
+	allowedInstallments: CasheaInstallmentCount[];
+	defaultInstallments: CasheaInstallmentCount;
+	defaultInitialPct: number | null;
+	sortOrder: number;
+	isDefault: boolean;
+	isActive: boolean;
+}
+
+export function buildCasheaPlanPayload(draft: CasheaPlanDraft): CasheaPlanPayload {
+	return {
+		code: draft.code.trim().toUpperCase(),
+		name: draft.name.trim(),
+		description: draft.description.trim(),
+		techServiceRatePct: parsePct(draft.techServiceRatePct) ?? 0,
+		factoringRatePct: parsePct(draft.factoringRatePct) ?? 0,
+		ivaRatePct: parsePct(draft.ivaRatePct) ?? DEFAULT_CASHEA_IVA_RATE_PCT,
+		islrRetentionRatePct: parsePct(draft.islrRetentionRatePct) ?? DEFAULT_CASHEA_ISLR_RETENTION_RATE_PCT,
+		allowedInstallments: [...draft.allowedInstallments].sort((a, b) => a - b),
+		defaultInstallments: draft.defaultInstallments,
+		defaultInitialPct: isBlankNumeric(draft.defaultInitialPct)
+			? null
+			: parsePct(draft.defaultInitialPct, 99.99),
+		sortOrder: parseSortOrder(draft.sortOrder),
+		isDefault: draft.isActive ? draft.isDefault : false,
+		isActive: draft.isActive
+	};
+}
+
+export function hasCasheaPlanChanges(plan: CasheaPlan, draft: CasheaPlanDraft): boolean {
+	const next = buildCasheaPlanPayload(draft);
+	const currentDesc = plan.description?.trim() ?? '';
+	const currentAllowed = [...plan.allowedInstallments].sort((a, b) => a - b);
+
+	return (
+		next.code !== plan.code ||
+		next.name !== plan.name ||
+		next.description !== currentDesc ||
+		next.techServiceRatePct !== plan.techServiceRatePct ||
+		next.factoringRatePct !== plan.factoringRatePct ||
+		next.ivaRatePct !== plan.ivaRatePct ||
+		next.islrRetentionRatePct !== plan.islrRetentionRatePct ||
+		next.defaultInstallments !== plan.defaultInstallments ||
+		next.defaultInitialPct !== plan.defaultInitialPct ||
+		next.sortOrder !== plan.sortOrder ||
+		next.isDefault !== plan.isDefault ||
+		next.isActive !== plan.isActive ||
+		next.allowedInstallments.length !== currentAllowed.length ||
+		next.allowedInstallments.some((val, idx) => val !== currentAllowed[idx])
+	);
+}
+
 /** Live simulation over a $100.00 sample order for immediate operator feedback. */
 export function simulateSampleOrder(draft: CasheaPlanDraft): CasheaOrderCalcResult {
 	const tech = parsePct(draft.techServiceRatePct) ?? 0;

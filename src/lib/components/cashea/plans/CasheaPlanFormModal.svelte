@@ -16,12 +16,11 @@
 	import { getErrorMessage } from '$lib/utils/errors';
 	import CasheaPlanPreviewCard from './CasheaPlanPreviewCard.svelte';
 	import {
+		buildCasheaPlanPayload,
 		createEmptyCasheaPlanDraft,
 		draftFromCasheaPlan,
 		getCasheaPlanMissingItems,
-		isBlankNumeric,
-		parsePct,
-		parseSortOrder,
+		hasCasheaPlanChanges,
 		simulateSampleOrder,
 		suggestPlanCodeFromName,
 		type CasheaPlanDraft
@@ -55,7 +54,8 @@
 	const isEditing = $derived(plan !== null);
 	const isLockedDefault = $derived(Boolean(plan?.isDefault));
 	const missingItems = $derived(getCasheaPlanMissingItems(draft));
-	const canSubmit = $derived(missingItems.length === 0 && !submitting);
+	const hasChanges = $derived(plan === null ? true : hasCasheaPlanChanges(plan, draft));
+	const canSubmit = $derived(missingItems.length === 0 && hasChanges && !submitting);
 	const preview = $derived(simulateSampleOrder(draft));
 
 	function handleKeydown(event: KeyboardEvent) {
@@ -93,23 +93,7 @@
 		submitting = true;
 		errorMessage = '';
 
-		const payload = {
-			code: draft.code.trim().toUpperCase(),
-			name: draft.name.trim(),
-			description: draft.description.trim(),
-			techServiceRatePct: parsePct(draft.techServiceRatePct) ?? 0,
-			factoringRatePct: parsePct(draft.factoringRatePct) ?? 0,
-			ivaRatePct: parsePct(draft.ivaRatePct) ?? 16,
-			islrRetentionRatePct: parsePct(draft.islrRetentionRatePct) ?? 2,
-			allowedInstallments: draft.allowedInstallments,
-			defaultInstallments: draft.defaultInstallments,
-			defaultInitialPct: isBlankNumeric(draft.defaultInitialPct)
-				? null
-				: parsePct(draft.defaultInitialPct, 99.99),
-			sortOrder: parseSortOrder(draft.sortOrder),
-			isDefault: draft.isActive ? draft.isDefault : false,
-			isActive: draft.isActive
-		};
+		const payload = buildCasheaPlanPayload(draft);
 
 		try {
 			const res = plan
@@ -288,7 +272,11 @@
 				<TriggerTooltip
 					title={missingItems.length > 0 ? 'Falta completar:' : undefined}
 					items={missingItems}
-					text={missingItems.length === 0 ? 'Todo listo para guardar el plan' : undefined}
+					text={missingItems.length === 0
+						? hasChanges
+							? 'Todo listo para guardar el plan'
+							: 'No hay cambios para guardar'
+						: undefined}
 					trigger={saveTrigger}
 				/>
 			</div>

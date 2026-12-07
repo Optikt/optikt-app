@@ -100,7 +100,9 @@ Verificado contra las fórmulas reales de `Proyeccion_Lotes_Semanales` (fila 19)
 2. **Estrategia de matching:**
    - Últimas 9 órdenes (`23/11`–`28/11`) con `Orden Interna Optik-t` presente: normalizar formatos tipo `0320-1` → `order_number = 320` + validar `total`.
    - Primeras 88 órdenes (`26/08`–`19/11`) con `Orden Interna Optik-t` vacía: cruce principal por **cédula normalizada (`customers.id_number`) + ventana `±2 días` en `sales.created_at` (zona `America/Caracas`) + `sales.total`**, más archivo de overrides `cashea-manual-map.json` para ambigüedades.
-3. **Doble saneamiento:** soft-void auditado de egresos manuales viejos de Cashea en `cash_expenses` + saneamiento de `sale_payments` cargados al 100% ficticio en esas 97 ventas (preservando únicamente la inicial real cobrada en tienda y sin revertir `sales.status` ni `completed_at`).
+3. **Doble saneamiento:**
+   - **Egresos manuales de Cashea (`cash_expenses`):** verificado sobre el backup de producción del `2026-12-07` que **solo existen 3 registros en toda la tabla**, los 3 activos con descripción `"Comision de desembolso Cashea"` (`2026-09-02` `$5.81`, `2026-09-08` `$20.19`, `2026-09-15` `$77.61` — total `$103.61`). Por regla del dominio `cash` (`docs/agents/cash.md`), **nunca se hace `DELETE`**: se anulan vía soft-void (`voided_at` / `voided_by_id` / `void_reason`), ya sea manualmente con el botón **Anular** en `/cash/expenses` o automáticamente en el script del PR 5 al importar los lotes de septiembre, evitando doble contabilización.
+   - **Pagos ficticios al 100% (`sale_payments`):** saneamiento de los pagos cargados al 100% en las 97 ventas Cashea del Excel (preservando únicamente la inicial real cobrada en tienda y sin revertir `sales.status` ni `completed_at`).
 
 ---
 

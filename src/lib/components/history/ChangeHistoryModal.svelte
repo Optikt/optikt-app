@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import { Button } from '$lib/components/ui/button';
 	import * as Dialog from '$lib/components/ui/dialog';
 	import { toast } from 'svelte-sonner';
@@ -32,27 +33,41 @@
 	// Internal state
 	let loading = $state(false);
 	let entries = $state<HistoryEntry[]>([]);
+	let fetchSeq = 0;
 
-	// Fetch history when modal opens
+	// Fetch history whenever modal opens or target entity changes while open
 	$effect(() => {
-		if (open && entries.length === 0) {
-			fetchHistory();
+		if (!open) {
+			fetchSeq++;
+			untrack(() => {
+				loading = false;
+			});
+			return;
 		}
+
+		const params = { entityType, entityId, limit };
+		untrack(() => {
+			void fetchHistory(params);
+		});
 	});
 
-	async function fetchHistory() {
+	async function fetchHistory(params: { entityType: EntityType; entityId: string; limit: number }) {
+		const seq = ++fetchSeq;
 		loading = true;
+		entries = [];
 		try {
-			const response = await getHistory({
-				entityType,
-				entityId,
-				limit
-			});
-			entries = response.entries;
+			const response = await getHistory(params);
+			if (seq === fetchSeq) {
+				entries = response.entries;
+			}
 		} catch (e) {
-			toast.error(getErrorMessage(e, 'Error cargando historial'));
+			if (seq === fetchSeq) {
+				toast.error(getErrorMessage(e, 'Error cargando historial'));
+			}
 		} finally {
-			loading = false;
+			if (seq === fetchSeq) {
+				loading = false;
+			}
 		}
 	}
 

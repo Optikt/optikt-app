@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+	buildCasheaPlanPayload,
 	createEmptyCasheaPlanDraft,
 	draftFromCasheaPlan,
 	getCasheaPlanMissingItems,
+	hasCasheaPlanChanges,
 	isBlankNumeric,
 	parsePct,
 	simulateSampleOrder,
@@ -79,5 +81,47 @@ describe('casheaPlanForm helpers', () => {
 		expect(preview.techServiceTotalUsd).toBe(5.7);
 		expect(preview.totalFactoringFeeUsd).toBe(2.4);
 		expect(preview.totalExpectedNetUsd).toBe(51.9);
+	});
+
+	it('detects dirty state accurately when editing an existing plan', () => {
+		const plan = {
+			id: 'p1',
+			code: 'STANDARD_5_4',
+			name: 'Estándar (5% + 4%)',
+			description: 'Plan presencial',
+			techServiceRatePct: 5,
+			factoringRatePct: 4,
+			ivaRatePct: 16,
+			islrRetentionRatePct: 2,
+			allowedInstallments: [3, 6],
+			defaultInstallments: 3,
+			defaultInitialPct: 40,
+			isDefault: true,
+			isActive: true,
+			sortOrder: 10,
+			createdAt: '2026-12-01T00:00:00.000Z',
+			updatedAt: '2026-12-01T00:00:00.000Z'
+		};
+
+		const draft = draftFromCasheaPlan(plan);
+		expect(hasCasheaPlanChanges(plan, draft)).toBe(false);
+
+		// Pure surrounding whitespace does not count as a change
+		draft.name = '  Estándar (5% + 4%)  ';
+		draft.code = ' standard_5_4 ';
+		expect(hasCasheaPlanChanges(plan, draft)).toBe(false);
+
+		// Real field edits are detected
+		draft.factoringRatePct = 3.5;
+		expect(hasCasheaPlanChanges(plan, draft)).toBe(true);
+		expect(buildCasheaPlanPayload(draft).factoringRatePct).toBe(3.5);
+
+		draft.factoringRatePct = 4;
+		draft.defaultInitialPct = null;
+		expect(hasCasheaPlanChanges(plan, draft)).toBe(true);
+
+		draft.defaultInitialPct = 40;
+		draft.allowedInstallments = [3, 6, 9];
+		expect(hasCasheaPlanChanges(plan, draft)).toBe(true);
 	});
 });
