@@ -11,7 +11,7 @@ import {
 } from '$lib/server/db/queries/cashea/plans';
 import { buildChangedFields, hasChangedFields } from '$lib/shared/buildChangedFields';
 import { isAdminRole } from '$lib/shared/enums/roles';
-import { auditService } from '$lib/server/audit';
+import { auditService } from '$lib/server/audit/auditService';
 import type { ActionContext } from '$lib/server/actionContext';
 import type {
 	CasheaPlanIdInput,
@@ -95,12 +95,15 @@ export async function createCasheaPlanCore(
 		return { plan: created, previousDefaultBefore: prev, clearedDefaults: cleared };
 	});
 
-	if (previousDefaultBefore && clearedDefaults[0]) {
+	const clearedPrior = previousDefaultBefore
+		? clearedDefaults.find((p) => p.id === previousDefaultBefore.id)
+		: undefined;
+	if (previousDefaultBefore && clearedPrior) {
 		await auditService.logUpdate(
 			'cashea_plan',
 			previousDefaultBefore.id,
 			previousDefaultBefore,
-			clearedDefaults[0],
+			clearedPrior,
 			ctx,
 			{ excludeFields: AUDIT_EXCLUDE }
 		);
@@ -211,12 +214,16 @@ export async function updateCasheaPlanCore(
 		return { success: false, error: 'Error actualizando el plan Cashea' };
 	}
 
-	if (previousDefaultBefore && previousDefaultBefore.id !== existing.id && clearedDefaults[0]) {
+	const clearedPrior =
+		previousDefaultBefore && previousDefaultBefore.id !== existing.id
+			? clearedDefaults.find((p) => p.id === previousDefaultBefore.id)
+			: undefined;
+	if (previousDefaultBefore && clearedPrior) {
 		await auditService.logUpdate(
 			'cashea_plan',
 			previousDefaultBefore.id,
 			previousDefaultBefore,
-			clearedDefaults[0],
+			clearedPrior,
 			ctx,
 			{ excludeFields: AUDIT_EXCLUDE }
 		);
@@ -260,12 +267,16 @@ export async function setDefaultCasheaPlanCore(
 		return { success: false, error: 'Error actualizando plan predeterminado' };
 	}
 
-	if (previousDefaultBefore && previousDefaultBefore.id !== existing.id && clearedDefaults[0]) {
+	const clearedPrior =
+		previousDefaultBefore && previousDefaultBefore.id !== existing.id
+			? clearedDefaults.find((p) => p.id === previousDefaultBefore.id)
+			: undefined;
+	if (previousDefaultBefore && clearedPrior) {
 		await auditService.logUpdate(
 			'cashea_plan',
 			previousDefaultBefore.id,
 			previousDefaultBefore,
-			clearedDefaults[0],
+			clearedPrior,
 			ctx,
 			{ excludeFields: AUDIT_EXCLUDE }
 		);

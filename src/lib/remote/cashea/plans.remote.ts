@@ -5,6 +5,7 @@
 import { command, query } from '$app/server';
 import { requireAdmin, requireAuth } from '$lib/server/guards';
 import { getActionContext } from '$lib/server/actionContext';
+import { isAdminRole } from '$lib/shared/enums/roles';
 import {
 	CasheaPlanIdSchema,
 	CreateCasheaPlanSchema,
@@ -22,9 +23,9 @@ import {
 import type { CasheaPlan } from '$lib/server/db/schema/cashea';
 
 export const listCasheaPlans = query(ListCasheaPlansSchema, async (data): Promise<CasheaPlan[]> => {
-	requireAuth();
+	const user = requireAuth();
 	return getCasheaPlans({
-		includeInactive: data.includeInactive,
+		includeInactive: data.includeInactive && isAdminRole(user.role),
 		search: data.search
 	});
 });

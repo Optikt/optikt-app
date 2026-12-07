@@ -71,6 +71,9 @@ describe('Caracas ISO date & calendar helpers', () => {
 		expect(toCaracasISODate('2026-11-30T02:30:00.000Z')).toBe('2026-11-29');
 		expect(toCaracasISODate('2026-11-30T03:59:59.000Z')).toBe('2026-11-29');
 		expect(toCaracasISODate('2026-11-30T04:00:00.000Z')).toBe('2026-11-30');
+		expect(toCaracasISODate('2026-11-30 02:30:00+00')).toBe('2026-11-29');
+		expect(toCaracasISODate('2026-11-29 22:30:00-04')).toBe('2026-11-29');
+		expect(toCaracasISODate('2026-11-29 22:30:00.123456-04')).toBe('2026-11-29');
 	});
 
 	it('adds calendar days and computes ISO weekday (1 = Monday .. 7 = Sunday) deterministically', () => {

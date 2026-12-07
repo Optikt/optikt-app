@@ -34,6 +34,10 @@ describe('CreateCasheaPlanSchema', () => {
 
 		const variable = CreateCasheaPlanSchema.parse({ ...validInput, defaultInitialPct: null });
 		expect(variable.defaultInitialPct).toBeNull();
+
+		expect(
+			CreateCasheaPlanSchema.safeParse({ ...validInput, defaultInitialPct: 100 }).success
+		).toBe(false);
 	});
 
 	it('rejects defaultInstallments outside allowedInstallments', () => {

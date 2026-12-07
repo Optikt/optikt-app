@@ -60,6 +60,21 @@
 			]
 		},
 		{
+			"id": "cashea",
+			"description": "Cashea: planes con snapshot, órdenes financiadas en tramos y conciliación por lotes semanales",
+			"globs": [
+				"src/lib/components/cashea/**",
+				"src/routes/(app)/cashea/**",
+				"src/lib/remote/cashea/**",
+				"src/lib/server/cashea/**",
+				"src/lib/server/db/queries/cashea/**",
+				"src/lib/schemas/cashea*",
+				"src/lib/server/db/schema/cashea.ts",
+				"src/lib/shared/cashea*",
+				"src/lib/shared/enums/casheaTypes.ts"
+			]
+		},
+		{
 			"id": "cash",
 			"description": "Caja: gastos, flujo diario, reporte",
 			"globs": [
@@ -330,21 +345,6 @@
 				"src/lib/server/db/queries/settings.ts",
 				"src/lib/schemas/settings*",
 				"src/lib/server/db/schema/settings.ts"
-			]
-		},
-		{
-			"id": "cashea",
-			"description": "Cashea: planes con snapshot, órdenes financiadas en tramos y conciliación por lotes semanales",
-			"globs": [
-				"src/lib/components/cashea/**",
-				"src/routes/(app)/cashea/**",
-				"src/lib/remote/cashea/**",
-				"src/lib/server/cashea/**",
-				"src/lib/server/db/queries/cashea/**",
-				"src/lib/schemas/cashea*",
-				"src/lib/server/db/schema/cashea.ts",
-				"src/lib/shared/cashea*",
-				"src/lib/shared/enums/casheaTypes.ts"
 			]
 		},
 		{

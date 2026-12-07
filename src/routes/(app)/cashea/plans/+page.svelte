@@ -20,34 +20,41 @@
 
 	let showFormModal = $state(false);
 	let selectedPlan = $state<CasheaPlan | null>(null);
+	let reloadSeq = 0;
 
-	const visiblePlans = $derived(
-		includeInactive ? allLoadedPlans : allLoadedPlans.filter((plan) => plan.isActive)
-	);
+	const visiblePlans = $derived.by(() => {
+		const needle = search.trim().toLowerCase();
+		return allLoadedPlans.filter((plan) => {
+			if (!includeInactive && !plan.isActive) return false;
+			if (!needle) return true;
+			return (
+				plan.name.toLowerCase().includes(needle) ||
+				plan.code.toLowerCase().includes(needle) ||
+				(plan.description?.toLowerCase().includes(needle) ?? false)
+			);
+		});
+	});
 	const activeCount = $derived(allLoadedPlans.filter((p) => p.isActive).length);
 	const inactiveCount = $derived(allLoadedPlans.filter((p) => !p.isActive).length);
 	const defaultPlan = $derived(allLoadedPlans.find((p) => p.isDefault && p.isActive) ?? null);
 
 	async function reloadPlans() {
+		const seq = ++reloadSeq;
 		loading = true;
 		try {
-			allLoadedPlans = await listCasheaPlans({
-				includeInactive: true,
-				search: search.trim() || undefined
-			});
+			const fresh = await listCasheaPlans({ includeInactive: true });
+			if (seq === reloadSeq) {
+				allLoadedPlans = fresh;
+			}
 		} catch (error) {
-			toast.error(getErrorMessage(error, 'Error cargando planes de Cashea'));
+			if (seq === reloadSeq) {
+				toast.error(getErrorMessage(error, 'Error cargando planes de Cashea'));
+			}
 		} finally {
-			loading = false;
+			if (seq === reloadSeq) {
+				loading = false;
+			}
 		}
-	}
-
-	let searchTimer: ReturnType<typeof setTimeout>;
-	function handleSearchInput() {
-		clearTimeout(searchTimer);
-		searchTimer = setTimeout(() => {
-			void reloadPlans();
-		}, 250);
 	}
 
 	function openCreateModal() {
@@ -139,11 +146,12 @@
 		</div>
 	</div>
 
-	<div class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4">
+	<div
+		class="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white p-4"
+	>
 		<SearchInput
 			bind:value={search}
 			placeholder="Buscar plan por nombre o código..."
-			oninput={handleSearchInput}
 			class="min-w-64 flex-1"
 		/>
 

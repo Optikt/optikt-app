@@ -19,6 +19,9 @@
 		createEmptyCasheaPlanDraft,
 		draftFromCasheaPlan,
 		getCasheaPlanMissingItems,
+		isBlankNumeric,
+		parsePct,
+		parseSortOrder,
 		simulateSampleOrder,
 		suggestPlanCodeFromName,
 		type CasheaPlanDraft
@@ -55,15 +58,22 @@
 	const canSubmit = $derived(missingItems.length === 0 && !submitting);
 	const preview = $derived(simulateSampleOrder(draft));
 
+	function handleKeydown(event: KeyboardEvent) {
+		if (open && event.key === 'Escape' && !submitting) onClose();
+	}
+
 	function handleNameInput(event: Event) {
-		const nextName = (event.currentTarget as HTMLInputElement).value;
-		draft.name = nextName;
-		if (!codeTouched && !isEditing) draft.code = suggestPlanCodeFromName(nextName);
+		draft.name = (event.currentTarget as HTMLInputElement).value;
+		if (!codeTouched && !isEditing) draft.code = suggestPlanCodeFromName(draft.name);
 	}
 
 	function handleCodeInput(event: Event) {
 		codeTouched = true;
 		draft.code = (event.currentTarget as HTMLInputElement).value.toUpperCase();
+	}
+
+	function handleActiveChange() {
+		if (!draft.isActive) draft.isDefault = false;
 	}
 
 	function toggleInstallment(count: CasheaInstallmentCount) {
@@ -87,15 +97,16 @@
 			code: draft.code.trim().toUpperCase(),
 			name: draft.name.trim(),
 			description: draft.description.trim(),
-			techServiceRatePct: Number(draft.techServiceRatePct),
-			factoringRatePct: Number(draft.factoringRatePct),
-			ivaRatePct: Number(draft.ivaRatePct),
-			islrRetentionRatePct: Number(draft.islrRetentionRatePct),
+			techServiceRatePct: parsePct(draft.techServiceRatePct) ?? 0,
+			factoringRatePct: parsePct(draft.factoringRatePct) ?? 0,
+			ivaRatePct: parsePct(draft.ivaRatePct) ?? 16,
+			islrRetentionRatePct: parsePct(draft.islrRetentionRatePct) ?? 2,
 			allowedInstallments: draft.allowedInstallments,
 			defaultInstallments: draft.defaultInstallments,
-			defaultInitialPct:
-				draft.defaultInitialPct.trim() === '' ? null : Number(draft.defaultInitialPct),
-			sortOrder: Number.isFinite(Number(draft.sortOrder)) ? Math.trunc(Number(draft.sortOrder)) : 0,
+			defaultInitialPct: isBlankNumeric(draft.defaultInitialPct)
+				? null
+				: parsePct(draft.defaultInitialPct, 99.99),
+			sortOrder: parseSortOrder(draft.sortOrder),
 			isDefault: draft.isActive ? draft.isDefault : false,
 			isActive: draft.isActive
 		};
@@ -125,6 +136,8 @@
 		'w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-blue focus:ring-2 focus:ring-brand-blue/20 focus:outline-none';
 	const labelClass = 'mb-1 block text-xs font-semibold tracking-wide text-slate-600 uppercase';
 </script>
+
+<svelte:window onkeydown={handleKeydown} />
 
 {#if open}
 	<div
@@ -161,7 +174,9 @@
 
 			<div class="space-y-4 overflow-y-auto p-5">
 				{#if errorMessage}
-					<div class="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700">
+					<div
+						class="rounded-lg border border-red-200 bg-red-50 px-3.5 py-2.5 text-xs text-red-700"
+					>
 						{errorMessage}
 					</div>
 				{/if}
@@ -230,13 +245,13 @@
 					</div>
 					<div>
 						<label for="cashea-init-pct" class={labelClass}>% Inicial sugerida</label>
-						<input id="cashea-init-pct" type="number" step="0.01" min="0" max="100" bind:value={draft.defaultInitialPct} placeholder="Vacío = variable" class="{inputClass} font-mono tabular-nums" />
+						<input id="cashea-init-pct" type="number" step="0.01" min="0" max="99.99" bind:value={draft.defaultInitialPct} placeholder="Vacío = variable" class="{inputClass} font-mono tabular-nums" />
 					</div>
 				</div>
 
 				<div class="flex flex-wrap items-center justify-between gap-4 rounded-lg border border-slate-200 bg-slate-50 p-3">
 					<label class="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700">
-						<input type="checkbox" bind:checked={draft.isActive} disabled={isLockedDefault} class="h-4 w-4 rounded border-slate-300 accent-brand-navy" />
+						<input type="checkbox" bind:checked={draft.isActive} onchange={handleActiveChange} disabled={isLockedDefault} class="h-4 w-4 rounded border-slate-300 accent-brand-navy" />
 						<span>Plan activo para ventas nuevas</span>
 					</label>
 					<label class="inline-flex cursor-pointer items-center gap-2 text-sm text-slate-700">

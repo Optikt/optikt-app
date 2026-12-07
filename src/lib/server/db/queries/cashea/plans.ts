@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, ne, or, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, ilike, ne, or, sql, type SQL } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import type { DbOrTx } from '$lib/server/db/types';
 import { casheaPlans, type CasheaPlan, type NewCasheaPlan } from '$lib/server/db/schema/cashea';
@@ -135,7 +135,8 @@ export async function getCasheaPlans(
 
 	const trimmed = opts.search?.trim();
 	if (trimmed) {
-		const pattern = `%${trimmed}%`;
+		const escaped = trimmed.replace(/[\\%_]/g, '\\$&');
+		const pattern = `%${escaped}%`;
 		conditions.push(or(ilike(casheaPlans.name, pattern), ilike(casheaPlans.code, pattern))!);
 	}
 
@@ -176,10 +177,11 @@ export async function findCasheaPlanByName(
 	name: string,
 	executor: DbOrTx = db
 ): Promise<CasheaPlan | null> {
+	const normalized = name.trim().toLowerCase();
 	const [row] = await executor
 		.select()
 		.from(casheaPlans)
-		.where(ilike(casheaPlans.name, name.trim()))
+		.where(sql`lower(${casheaPlans.name}) = ${normalized}`)
 		.limit(1);
 	return row ?? null;
 }

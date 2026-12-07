@@ -48,7 +48,12 @@ export const CasheaPlanBaseSchema = z.object({
 		.min(1, 'Seleccione al menos una modalidad de cuotas')
 		.transform((arr) => [...new Set(arr)].sort((a, b) => a - b)),
 	defaultInstallments: InstallmentSchema,
-	defaultInitialPct: z.number().min(0, 'Mínimo 0%').max(100, 'Máximo 100%').nullable().optional(),
+	defaultInitialPct: z
+		.number()
+		.min(0, 'Mínimo 0%')
+		.max(99.99, 'Debe ser menor a 100%')
+		.nullable()
+		.optional(),
 	isDefault: z.boolean().default(false),
 	isActive: z.boolean().default(true),
 	sortOrder: z.number().int().min(0).max(9999).default(0)

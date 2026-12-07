@@ -59,7 +59,7 @@ Planning lives in two states only — **active** and **retired**:
 
 ### Index
 
-Todos los dominios tienen doc en `docs/agents/<id>.md`. Batch core (reglas más profundas): `sales`, `payments`, `receivables`, `purchases`, `cash`, `inventory`, `products`, `lenses`, `materials`, `brands`, `customers`, `quotes`. Batch secundario: `suppliers`, `prescriptions`, `users`, `reports`, `dashboard`, `notifications-rates`, `backups`, `history`, `support`, `printing`, `trash`, `settings` — y `shared` para lo cross-cutting (UI base, documento comercial, schemas/common, audit, utils).
+Todos los dominios tienen doc en `docs/agents/<id>.md`. Batch core (reglas más profundas): `sales`, `payments`, `receivables`, `purchases`, `cashea`, `cash`, `inventory`, `products`, `lenses`, `materials`, `brands`, `customers`, `quotes`. Batch secundario: `suppliers`, `prescriptions`, `users`, `reports`, `dashboard`, `notifications-rates`, `backups`, `history`, `support`, `printing`, `trash`, `settings` — y `shared` para lo cross-cutting (UI base, documento comercial, schemas/common, audit, utils).
 
 Mapping exceptions (everything under its own name unless listed):
 
@@ -77,7 +77,7 @@ Mapping exceptions (everything under its own name unless listed):
 | `src/routes/(print)/**`, `src/routes/api/pdf/**`, `src/lib/server/pdf*` | `printing` |
 | `src/lib/server/db/queries/deletedItems.ts`, `src/lib/server/db/schema/deletedItems.ts` | `trash` |
 | `src/lib/server/db/queries/changeHistory.ts`, `src/lib/server/db/schema/changeHistory.ts` | `history` |
-| Lógica pura en `src/lib/shared/`: `saleTotals*`, `saleItemCosts*`, `saleItemValues`, `tickera*`, `ticketRate*` → `sales`; `purchaseOrder*` → `purchases`; `payments/**` → `payments`; `expenseCalculations*` → `cash`; `prescriptionSnapshot*` → `prescriptions` | = dominio de destino |
+| Lógica pura en `src/lib/shared/`: `saleTotals*`, `saleItemCosts*`, `saleItemValues`, `tickera*`, `ticketRate*` → `sales`; `purchaseOrder*` → `purchases`; `payments/**` → `payments`; `cashea*` → `cashea`; `expenseCalculations*` → `cash`; `prescriptionSnapshot*` → `prescriptions` | = dominio de destino |
 | Cross-cutting (`components/ui`, `layout`, `commercialDocument`, `documentEditor`, `branding`, `background`, `schemas/common`, `audit`, `documentTotals`, `dates`, `utils`, `stores`, `types`, `hooks`): | `shared` (`docs/agents/shared.md`) — nota: `components/forms/**` (login) va a `users` |
 
 ## Tooltips (bits-ui)

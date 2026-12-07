@@ -3,6 +3,8 @@ import {
 	createEmptyCasheaPlanDraft,
 	draftFromCasheaPlan,
 	getCasheaPlanMissingItems,
+	isBlankNumeric,
+	parsePct,
 	simulateSampleOrder,
 	suggestPlanCodeFromName
 } from './casheaPlanForm';
@@ -13,7 +15,14 @@ describe('casheaPlanForm helpers', () => {
 		expect(suggestPlanCodeFromName('Club de los 6 / Promo Sep')).toBe('CLUB_DE_LOS_6_PROMO_SEP');
 	});
 
-	it('preserves defaultInitialPct = 0 as "0" and null as "" when hydrating draft', () => {
+	it('handles Svelte 5 <input type="number"> number and null bindings without string .trim() crashes', () => {
+		expect(isBlankNumeric(null)).toBe(true);
+		expect(isBlankNumeric('')).toBe(true);
+		expect(isBlankNumeric(0)).toBe(false);
+		expect(parsePct(0)).toBe(0);
+		expect(parsePct(5.5)).toBe(5.5);
+		expect(parsePct(null)).toBeNull();
+
 		const basePlan = {
 			id: 'p1',
 			code: 'NIVEL_6',
@@ -33,13 +42,21 @@ describe('casheaPlanForm helpers', () => {
 			updatedAt: '2026-12-01T00:00:00.000Z'
 		};
 
-		expect(draftFromCasheaPlan(basePlan).defaultInitialPct).toBe('0');
-		expect(draftFromCasheaPlan({ ...basePlan, defaultInitialPct: null }).defaultInitialPct).toBe(
-			''
-		);
+		const zeroDraft = draftFromCasheaPlan(basePlan);
+		expect(zeroDraft.defaultInitialPct).toBe(0);
+		expect(getCasheaPlanMissingItems(zeroDraft)).toEqual([]);
+		expect(simulateSampleOrder(zeroDraft).initialAmountUsd).toBe(0);
+
+		const nullDraft = draftFromCasheaPlan({ ...basePlan, defaultInitialPct: null });
+		expect(nullDraft.defaultInitialPct).toBeNull();
+		expect(getCasheaPlanMissingItems(nullDraft)).toEqual([]);
+
+		// Simulating clearing a required percentage field in the browser (`bind:value` writes `null`)
+		nullDraft.techServiceRatePct = null;
+		expect(getCasheaPlanMissingItems(nullDraft)).toContain('% Servicio tecnológico (0–100)');
 	});
 
-	it('validates missing/invalid draft fields and simulates $100 order accurately', () => {
+	it('rejects defaultInitialPct >= 100 and simulates $100 order accurately', () => {
 		const draft = createEmptyCasheaPlanDraft();
 		expect(getCasheaPlanMissingItems(draft)).toEqual([
 			'Nombre del plan (mín. 2 caracteres)',
@@ -50,6 +67,12 @@ describe('casheaPlanForm helpers', () => {
 		draft.code = 'STANDARD_5_4';
 		expect(getCasheaPlanMissingItems(draft)).toEqual([]);
 
+		draft.defaultInitialPct = 100;
+		expect(getCasheaPlanMissingItems(draft)).toContain(
+			'% Inicial sugerida menor a 100% (o dejar vacío)'
+		);
+
+		draft.defaultInitialPct = 40;
 		const preview = simulateSampleOrder(draft);
 		expect(preview.initialAmountUsd).toBe(40);
 		expect(preview.financedAmountUsd).toBe(60);

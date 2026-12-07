@@ -147,7 +147,7 @@ export function composeBusinessTimestamp(dayISO: string, at: Date = nowUTC()): s
 export function toCaracasISODate(isoOrDate: string): string {
 	const trimmed = isoOrDate.trim();
 	if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
-	const normalized = trimmed.replace(' ', 'T').replace(/\+00$/, 'Z');
+	const normalized = trimmed.replace(' ', 'T').replace(/(T[\d:.]+)([+-]\d{2})$/, '$1$2:00');
 	const parsed = new Date(normalized);
 	if (Number.isNaN(parsed.getTime())) {
 		throw new Error(`Invalid date value: ${isoOrDate}`);

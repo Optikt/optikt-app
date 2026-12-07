@@ -181,7 +181,10 @@ const FIXTURES = [
 	['src/lib/components/commercialDocument/PriceQtyFields.svelte', 'shared'],
 	['src/lib/actions/tooltip.ts', 'shared'],
 	['src/lib/server/audit/auditService.ts', 'shared'],
-	['src/lib/server/documentTotals.ts', 'shared']
+	['src/lib/server/documentTotals.ts', 'shared'],
+	['src/lib/schemas/cashea.ts', 'cashea'],
+	['src/lib/schemas/cash.ts', 'cash'],
+	['src/lib/shared/casheaCalculations.ts', 'cashea']
 ];
 
 function selftest() {

@@ -26,7 +26,7 @@ vi.mock('$lib/server/db', () => ({
 	db: { transaction: mockTransaction }
 }));
 vi.mock('$lib/server/db/queries/cashea/plans', () => mockQueries);
-vi.mock('$lib/server/audit', () => ({ auditService: mockAudit }));
+vi.mock('$lib/server/audit/auditService', () => ({ auditService: mockAudit }));
 
 import {
 	createCasheaPlanCore,

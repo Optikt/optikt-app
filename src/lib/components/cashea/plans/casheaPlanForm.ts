@@ -5,23 +5,46 @@ import {
 	DEFAULT_CASHEA_IVA_RATE_PCT,
 	type CasheaInstallmentCount
 } from '$lib/shared/enums/casheaTypes';
-import { computeCasheaOrderBreakdown, type CasheaOrderCalcResult } from '$lib/shared/casheaCalculations';
+import {
+	computeCasheaOrderBreakdown,
+	type CasheaOrderCalcResult
+} from '$lib/shared/casheaCalculations';
+
+/** Svelte 5 `<input type="number" bind:value>` writes `number | null` at runtime. */
+export type NumericDraftValue = number | string | null;
 
 export interface CasheaPlanDraft {
 	name: string;
 	code: string;
 	description: string;
-	techServiceRatePct: string;
-	factoringRatePct: string;
-	ivaRatePct: string;
-	islrRetentionRatePct: string;
+	techServiceRatePct: NumericDraftValue;
+	factoringRatePct: NumericDraftValue;
+	ivaRatePct: NumericDraftValue;
+	islrRetentionRatePct: NumericDraftValue;
 	allowedInstallments: CasheaInstallmentCount[];
 	defaultInstallments: CasheaInstallmentCount;
-	/** Empty string = variable (null); numeric string = explicit suggested % (e.g. "0", "40"). */
-	defaultInitialPct: string;
-	sortOrder: string;
+	/** Null or empty string = variable (null); numeric value = explicit suggested % (< 100). */
+	defaultInitialPct: NumericDraftValue;
+	sortOrder: NumericDraftValue;
 	isDefault: boolean;
 	isActive: boolean;
+}
+
+export function isBlankNumeric(raw: NumericDraftValue | undefined): boolean {
+	return raw === null || raw === undefined || (typeof raw === 'string' && raw.trim() === '');
+}
+
+export function parsePct(raw: NumericDraftValue | undefined, max = 100): number | null {
+	if (isBlankNumeric(raw)) return null;
+	const num = typeof raw === 'number' ? raw : Number(raw);
+	if (!Number.isFinite(num) || num < 0 || num > max) return null;
+	return num;
+}
+
+export function parseSortOrder(raw: NumericDraftValue | undefined): number {
+	if (isBlankNumeric(raw)) return 0;
+	const num = typeof raw === 'number' ? raw : Number(raw);
+	return Number.isFinite(num) && num >= 0 ? Math.min(9999, Math.trunc(num)) : 0;
 }
 
 export function createEmptyCasheaPlanDraft(): CasheaPlanDraft {
@@ -29,14 +52,14 @@ export function createEmptyCasheaPlanDraft(): CasheaPlanDraft {
 		name: '',
 		code: '',
 		description: '',
-		techServiceRatePct: '5',
-		factoringRatePct: '4',
-		ivaRatePct: String(DEFAULT_CASHEA_IVA_RATE_PCT),
-		islrRetentionRatePct: String(DEFAULT_CASHEA_ISLR_RETENTION_RATE_PCT),
+		techServiceRatePct: 5,
+		factoringRatePct: 4,
+		ivaRatePct: DEFAULT_CASHEA_IVA_RATE_PCT,
+		islrRetentionRatePct: DEFAULT_CASHEA_ISLR_RETENTION_RATE_PCT,
 		allowedInstallments: [3, 6],
 		defaultInstallments: 3,
-		defaultInitialPct: '40',
-		sortOrder: '50',
+		defaultInitialPct: 40,
+		sortOrder: 50,
 		isDefault: false,
 		isActive: true
 	};
@@ -57,14 +80,14 @@ export function draftFromCasheaPlan(plan: CasheaPlan): CasheaPlanDraft {
 		name: plan.name,
 		code: plan.code,
 		description: plan.description ?? '',
-		techServiceRatePct: String(plan.techServiceRatePct),
-		factoringRatePct: String(plan.factoringRatePct),
-		ivaRatePct: String(plan.ivaRatePct),
-		islrRetentionRatePct: String(plan.islrRetentionRatePct),
+		techServiceRatePct: plan.techServiceRatePct,
+		factoringRatePct: plan.factoringRatePct,
+		ivaRatePct: plan.ivaRatePct,
+		islrRetentionRatePct: plan.islrRetentionRatePct,
 		allowedInstallments: allowed.length > 0 ? allowed : [3],
 		defaultInstallments: defaultInst,
-		defaultInitialPct: plan.defaultInitialPct !== null ? String(plan.defaultInitialPct) : '',
-		sortOrder: String(plan.sortOrder),
+		defaultInitialPct: plan.defaultInitialPct,
+		sortOrder: plan.sortOrder,
 		isDefault: plan.isDefault,
 		isActive: plan.isActive
 	};
@@ -78,13 +101,6 @@ export function suggestPlanCodeFromName(name: string): string {
 		.replace(/[^A-Z0-9]+/g, '_')
 		.replace(/^_+|_+$/g, '')
 		.slice(0, 50);
-}
-
-function parsePct(raw: string): number | null {
-	if (raw.trim() === '') return null;
-	const num = Number(raw);
-	if (!Number.isFinite(num) || num < 0 || num > 100) return null;
-	return num;
 }
 
 export function getCasheaPlanMissingItems(draft: CasheaPlanDraft): string[] {
@@ -101,8 +117,8 @@ export function getCasheaPlanMissingItems(draft: CasheaPlanDraft): string[] {
 	if (!draft.allowedInstallments.includes(draft.defaultInstallments)) {
 		missing.push('Cuota por defecto incluida en cuotas permitidas');
 	}
-	if (draft.defaultInitialPct.trim() !== '' && parsePct(draft.defaultInitialPct) === null) {
-		missing.push('% Inicial sugerida entre 0 y 100 (o dejar vacío)');
+	if (!isBlankNumeric(draft.defaultInitialPct) && parsePct(draft.defaultInitialPct, 99.99) === null) {
+		missing.push('% Inicial sugerida menor a 100% (o dejar vacío)');
 	}
 	if (draft.isDefault && !draft.isActive) {
 		missing.push('Un plan inactivo no puede ser predeterminado');
@@ -116,15 +132,14 @@ export function simulateSampleOrder(draft: CasheaPlanDraft): CasheaOrderCalcResu
 	const factoring = parsePct(draft.factoringRatePct) ?? 0;
 	const iva = parsePct(draft.ivaRatePct) ?? DEFAULT_CASHEA_IVA_RATE_PCT;
 	const islr = parsePct(draft.islrRetentionRatePct) ?? DEFAULT_CASHEA_ISLR_RETENTION_RATE_PCT;
-	const initialPct =
-		draft.defaultInitialPct.trim() !== '' ? (parsePct(draft.defaultInitialPct) ?? 40) : 40;
-	const initialUsd = Math.round(100 * initialPct) / 100;
-	const sampleTotal = initialUsd >= 100 ? 100 : 100;
-	const safeInitial = initialUsd >= sampleTotal ? 0 : initialUsd;
+	const parsedInitialPct = !isBlankNumeric(draft.defaultInitialPct)
+		? (parsePct(draft.defaultInitialPct, 99.99) ?? 40)
+		: 40;
+	const safeInitial = Math.min(99.99, Math.max(0, Math.round(100 * parsedInitialPct) / 100));
 
 	return computeCasheaOrderBreakdown({
 		orderDate: '2026-12-07',
-		orderTotalUsd: sampleTotal,
+		orderTotalUsd: 100,
 		initialAmountUsd: safeInitial,
 		installmentsCount: draft.defaultInstallments,
 		techServiceRatePct: tech,

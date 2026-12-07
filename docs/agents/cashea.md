@@ -49,6 +49,8 @@ Owner rules:
 
 ## Known gaps / tech debt
 
-- 🟡 PRs 2–5 pendientes de integrar sobre estas fundaciones (`docs/specs/cashea-architecture.md` §3): flujo de ventas/recibos (PR 2), vista de lotes semanales `/cashea` (PR 3, hoy `/cashea` redirige a `/cashea/plans`), integración P&L `/cash` y reportes (PR 4), y script de backfill/limpieza del Excel (PR 5).
+- 🟡 PRs 2–5 pendientes de integrar sobre estas fundaciones (`docs/specs/cashea-architecture.md` §3): flujo de ventas/recibos (PR 2, validar mínimo `financedAmountUsd >= $1.00` antes de insertar tramos para garantizar `gross_amount_usd > 0`), vista de lotes semanales `/cashea` (PR 3, hoy `/cashea` redirige a `/cashea/plans`; usar lock transaccional por `cycle_start_date` al conciliar), integración P&L `/cash` y reportes (PR 4), y script de backfill/limpieza del Excel (PR 5).
 
 ## Planes completados
+
+- **2026-12 · cashea-pr1-foundations** — Fundaciones del dominio Cashea: migración `0056` (4 tablas + `sales.cashea_financed_amount_usd` + seed de 6 planes), motor puro `casheaCalculations.ts` verificado al centavo contra el Excel y CRUD `/cashea/plans` (PR 1)
