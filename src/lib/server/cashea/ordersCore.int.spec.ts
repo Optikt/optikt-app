@@ -2,8 +2,16 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { eq } from 'drizzle-orm';
 import { db } from '$lib/server/db';
 import { casheaTranches } from '$lib/server/db/schema/cashea';
+import { sales } from '$lib/server/db/schema/sales';
 import { resetDb } from '$lib/testing/integration/db';
-import { createCustomer, createProduct, createUser } from '$lib/testing/integration/factories';
+import {
+	createCustomer,
+	createInventoryLot,
+	createMaterial,
+	createProduct,
+	createSupplier,
+	createUser
+} from '$lib/testing/integration/factories';
 import { seedDefaultCasheaPlans, findCasheaPlanByCode } from '$lib/server/db/queries/cashea/plans';
 import { findCasheaOrderBySaleId } from '$lib/server/db/queries/cashea/orders';
 import { findSaleById } from '$lib/server/db/queries/sales/reads';
@@ -21,6 +29,23 @@ function ctx(userId: string): ActionContext {
 	return { userId, role: UserRole.ADMIN, ipAddress: '127.0.0.1', userAgent: null };
 }
 
+async function seedStockProduct(stock = 5, currentSalePrice = 100) {
+	const supplier = await createSupplier();
+	const material = await createMaterial();
+	const product = await createProduct({
+		supplierId: supplier.id,
+		materialId: material.id,
+		currentSalePrice,
+		stock
+	});
+	await createInventoryLot({
+		productId: product.id,
+		quantityInitial: stock,
+		quantityAvailable: stock
+	});
+	return product;
+}
+
 describe('Cashea order lifecycle integration (create / update / cancel / voidPayment)', () => {
 	beforeEach(async () => {
 		await resetDb();
@@ -30,7 +55,7 @@ describe('Cashea order lifecycle integration (create / update / cancel / voidPay
 	it('handles create -> toggle Cashea off -> toggle back on without UNIQUE(sale_id) collision', async () => {
 		const seller = await createUser({ role: UserRole.ADMIN });
 		const customer = await createCustomer();
-		const product = await createProduct({ currentSalePrice: 100, stock: 5 });
+		const product = await seedStockProduct(5, 100);
 		const stdPlan = (await findCasheaPlanByCode('STANDARD_5_4'))!;
 
 		const created = await createSaleCore(
@@ -95,7 +120,7 @@ describe('Cashea order lifecycle integration (create / update / cancel / voidPay
 	it('protects SETTLED tranches on update and cancels only PENDING tranches on sale cancel', async () => {
 		const seller = await createUser({ role: UserRole.ADMIN });
 		const customer = await createCustomer();
-		const product = await createProduct({ currentSalePrice: 100, stock: 5 });
+		const product = await seedStockProduct(5, 100);
 		const stdPlan = (await findCasheaPlanByCode('STANDARD_5_4'))!;
 
 		const created = await createSaleCore(
@@ -152,7 +177,7 @@ describe('Cashea order lifecycle integration (create / update / cancel / voidPay
 	it('reopens COMPLETED Cashea sale only when voiding a payment leaves store initial unpaid', async () => {
 		const seller = await createUser({ role: UserRole.ADMIN });
 		const customer = await createCustomer();
-		const product = await createProduct({ currentSalePrice: 100, stock: 5 });
+		const product = await seedStockProduct(5, 100);
 		const stdPlan = (await findCasheaPlanByCode('STANDARD_5_4'))!;
 
 		const created = await createSaleCore(
@@ -194,9 +219,9 @@ describe('Cashea order lifecycle integration (create / update / cancel / voidPay
 
 		// Mark sale COMPLETED
 		await db
-			.update((await import('$lib/server/db/schema/sales')).sales)
+			.update(sales)
 			.set({ status: SaleStatus.COMPLETED, completedAt: '2026-12-07T16:00:00.000Z' })
-			.where(eq((await import('$lib/server/db/schema/sales')).sales.id, created.sale.id));
+			.where(eq(sales.id, created.sale.id));
 
 		// Void the $40 initial -> remainingStoreDebt = 100 - 0 - 60 = $40 > 0.01 -> reverts to PENDING
 		const voided = await voidSalePaymentCore(

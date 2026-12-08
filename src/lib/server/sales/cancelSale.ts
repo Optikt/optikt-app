@@ -34,10 +34,12 @@ export async function cancelSaleCore(data: CancelSaleInput, ctx: ActionContext) 
 	const refundBcvRate =
 		data.refundStatus === RefundStatus.REFUNDED ? await getExchangeRateValue('USD') : null;
 
-	let beforeSale = existing;
-	let cancelledCashea: Awaited<ReturnType<typeof cancelCasheaOrderOnSaleCancel>> = null;
+	let txResult: {
+		beforeSale: typeof existing;
+		cancelledCashea: Awaited<ReturnType<typeof cancelCasheaOrderOnSaleCancel>>;
+	};
 	try {
-		await db.transaction(async (tx) => {
+		txResult = await db.transaction(async (tx) => {
 			// Lock the sale row first so cancelSale matches updateSale/saveSaleItemGroups
 			// lock order (sales → inventory_lots) and re-checks status inside the tx.
 			const locked = await lockSaleForGroups(data.id, tx);
@@ -47,7 +49,7 @@ export async function cancelSaleCore(data: CancelSaleInput, ctx: ActionContext) 
 			}
 			const freshSale = await findSaleById(data.id, {}, tx);
 			if (!freshSale) throw new SaleCancelError('Venta no encontrada');
-			beforeSale = freshSale;
+			const beforeSale = freshSale;
 
 			const now = nowISO();
 
@@ -68,7 +70,7 @@ export async function cancelSaleCore(data: CancelSaleInput, ctx: ActionContext) 
 			const hasPriorPayments = beforeSale.paidAmountBcvUsd > 0;
 			const refundStatus = hasPriorPayments ? data.refundStatus : RefundStatus.NO_PAYMENT;
 
-			cancelledCashea = await cancelCasheaOrderOnSaleCancel(
+			const cancelledCashea = await cancelCasheaOrderOnSaleCancel(
 				data.id,
 				{ cancelledById: ctx.userId!, cancellationNotes: data.reason, now },
 				tx
@@ -118,6 +120,7 @@ export async function cancelSaleCore(data: CancelSaleInput, ctx: ActionContext) 
 					tx
 				);
 			}
+			return { beforeSale, cancelledCashea };
 		});
 	} catch (error) {
 		if (error instanceof SaleCancelError) {
@@ -125,6 +128,8 @@ export async function cancelSaleCore(data: CancelSaleInput, ctx: ActionContext) 
 		}
 		throw error;
 	}
+
+	const { beforeSale, cancelledCashea } = txResult;
 
 	// Audit logs (best-effort, after transaction succeeds)
 	const updated = await findSaleById(data.id);

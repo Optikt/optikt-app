@@ -9,6 +9,8 @@ import { getMovementsWithDetails } from '$lib/server/db/queries/inventoryMovemen
 import { getAllSuppliers, getAllTreatments } from '$lib/server/db/queries/suppliers';
 import { getSalePrescription } from '$lib/server/db/queries/sales/reads';
 import { findSaleItemGroups } from '$lib/server/db/queries/sales/itemGroups';
+import { findCasheaOrderBySaleId } from '$lib/server/db/queries/cashea/orders';
+import { getCasheaPlans } from '$lib/server/db/queries/cashea/plans';
 import { findLensCatalogItemByIdWithRelations } from '$lib/server/db/queries/lenses/catalog';
 import { MovementReferenceType, SaleItemType } from '$lib/shared/enums';
 
@@ -31,7 +33,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		auditHistory,
 		auditTotal,
 		prescription,
-		itemGroups
+		itemGroups,
+		casheaOrder,
+		casheaPlans
 	] = await Promise.all([
 		getSaleItemsWithDetails(params.id),
 		getSalePayments(params.id, { includeVoided: true }),
@@ -45,7 +49,9 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		getSaleAuditHistory(params.id),
 		getSaleAuditHistoryCount(params.id),
 		getSalePrescription(params.id),
-		findSaleItemGroups(params.id)
+		findSaleItemGroups(params.id),
+		findCasheaOrderBySaleId(params.id),
+		getCasheaPlans({ includeInactive: false })
 	]);
 
 	/** Lens catalog entries for the sale's crystals: factory treatments in the item meta (drawer parity). */
@@ -71,6 +77,8 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		auditTotal,
 		prescription,
 		lensCatalogItems,
-		itemGroups
+		itemGroups,
+		casheaOrder,
+		casheaPlans
 	};
 };

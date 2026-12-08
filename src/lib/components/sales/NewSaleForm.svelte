@@ -10,6 +10,14 @@
 	import { nowUTC, fromISODate, toUTCString } from '$lib/dates';
 	import { DiscountType, type DiscountType as DiscountTypeEnum } from '$lib/shared/enums';
 	import type { Customer, Prescription, Supplier } from '$lib/server/db/schema';
+	import type { CasheaPlan } from '$lib/server/db/schema/cashea';
+	import {
+		createInitialCasheaSaleDraft,
+		getCasheaSaleDraftErrors,
+		syncCasheaDraftForTotal,
+		toSaleCasheaConfigInput,
+		type CasheaSaleDraft
+	} from '$lib/components/cashea/sales/casheaSaleDraft';
 	import type { SaleItemRow, NewCustomerData } from './newSaleTypes';
 	import type { IncludedAccessoryMap } from './includedAccessories';
 	import type { Snippet } from 'svelte';
@@ -37,6 +45,7 @@
 	interface Props {
 		suppliers: Supplier[];
 		nextOrderNumber?: number;
+		casheaPlans?: CasheaPlan[];
 		defaultTaxRate?: number;
 		/** ADMIN can override the suggested order number (backfill historical sales). */
 		canEditOrderNumber?: boolean;
@@ -46,6 +55,7 @@
 	let {
 		suppliers: _suppliers,
 		nextOrderNumber,
+		casheaPlans = [],
 		defaultTaxRate,
 		canEditOrderNumber = false,
 		breadcrumbs
@@ -110,6 +120,12 @@
 	let discountType = $state<DiscountTypeEnum>(DiscountType.FIXED);
 	let notes = $state('');
 	let isCashea = $state(false);
+	let casheaDraft = $state<CasheaSaleDraft>(
+		createInitialCasheaSaleDraft(
+			untrack(() => casheaPlans),
+			0
+		)
+	);
 	let submitting = $state(false);
 
 	// Suggested order number: non-reserving preview of the DB sequence. ADMIN may
@@ -271,6 +287,29 @@
 	const step2Valid = $derived(itemsValid && !hasOutOfStockItem);
 
 	const subtotal = $derived(calculateSaleSummarySubtotal(items));
+	const estimatedTotal = $derived(
+		Math.max(
+			0,
+			subtotal -
+				Math.min(
+					Math.max(
+						discountType === DiscountType.PERCENTAGE ? (discount / 100) * subtotal : discount,
+						0
+					),
+					subtotal
+				)
+		)
+	);
+
+	$effect(() => {
+		const totalNow = estimatedTotal;
+		const plansNow = casheaPlans;
+		untrack(() => {
+			if (!casheaDraft.initialTouched) {
+				casheaDraft = syncCasheaDraftForTotal(casheaDraft, plansNow, totalNow);
+			}
+		});
+	});
 
 	const hasInvalidItemDiscount = $derived(items.some((item) => !isItemDiscountValid(item)));
 
@@ -278,8 +317,19 @@
 		!isDiscountValueValid(discount, discountType, subtotal)
 	);
 
+	const casheaErrors = $derived(
+		isCashea && casheaPlans.length > 0
+			? getCasheaSaleDraftErrors(casheaDraft, casheaPlans, estimatedTotal)
+			: []
+	);
+
 	const canSubmit = $derived(
-		step1Valid && step2Valid && !hasInvalidItemDiscount && !hasInvalidGlobalDiscount && !submitting
+		step1Valid &&
+			step2Valid &&
+			!hasInvalidItemDiscount &&
+			!hasInvalidGlobalDiscount &&
+			casheaErrors.length === 0 &&
+			!submitting
 	);
 
 	// ============================================================================
@@ -347,6 +397,8 @@
 				snapshotTaxRate,
 				notes: notes || undefined,
 				isCashea,
+				cashea:
+					isCashea && casheaPlans.length > 0 ? toSaleCasheaConfigInput(casheaDraft) : undefined,
 				prescription,
 				items: saleItems,
 				groups: submitGroups.length > 0 ? submitGroups : undefined,
@@ -433,6 +485,9 @@
 			bind:discountType
 			bind:notes
 			bind:isCashea
+			{casheaPlans}
+			bind:casheaDraft
+			{orderDateIso}
 			{defaultTaxRate}
 			{submitting}
 			{canSubmit}

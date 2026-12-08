@@ -5,6 +5,9 @@
 	import { computeAdjustedTaxBreakdown } from '../helpers/taxBreakdown';
 	import { DiscountType, type DiscountType as DiscountTypeEnum } from '$lib/shared/enums';
 	import type { Customer } from '$lib/server/db/schema';
+	import type { CasheaPlan } from '$lib/server/db/schema/cashea';
+	import CasheaFinancingForm from '$lib/components/cashea/sales/CasheaFinancingForm.svelte';
+	import type { CasheaSaleDraft } from '$lib/components/cashea/sales/casheaSaleDraft';
 	import type { SaleItemRow, NewCustomerData } from '../newSaleTypes';
 	import SaleWizardFloatingActions from '../SaleWizardFloatingActions.svelte';
 	import { getContext } from 'svelte';
@@ -38,6 +41,9 @@
 		discountType: DiscountTypeEnum;
 		notes: string;
 		isCashea?: boolean;
+		casheaPlans?: CasheaPlan[];
+		casheaDraft?: CasheaSaleDraft;
+		orderDateIso?: string;
 		defaultTaxRate?: number;
 		customerFallbackName?: string;
 		customerFallbackDocument?: string;
@@ -65,6 +71,9 @@
 		discountType = $bindable(),
 		notes = $bindable(),
 		isCashea = $bindable(false),
+		casheaPlans = [],
+		casheaDraft = $bindable(),
+		orderDateIso = '',
 		defaultTaxRate = DEFAULT_TAX_RATE,
 		customerFallbackName = 'Venta sin cliente',
 		customerFallbackDocument = 'Sin documento',
@@ -239,6 +248,15 @@
 				{primaryLensId}
 				{docLabel}
 			/>
+
+			{#if isCashea && casheaPlans.length > 0 && casheaDraft}
+				<CasheaFinancingForm
+					plans={casheaPlans}
+					bind:draft={casheaDraft}
+					totalUsd={total}
+					{orderDateIso}
+				/>
+			{/if}
 		</div>
 
 		<div class="w-64 shrink-0 space-y-2">

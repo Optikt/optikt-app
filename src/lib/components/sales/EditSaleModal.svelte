@@ -17,11 +17,10 @@
 	import { fromISO } from '$lib/dates';
 	import { businessDateISO } from '$lib/shared/quotes/quoteValidity';
 	import { getCachedLensItem } from './catalogCache.svelte';
-	import EditSaleMetaBar from './editSale/EditSaleMetaBar.svelte';
+	import EditSaleHeaderRegion from './editSale/EditSaleHeaderRegion.svelte';
 	import EditSaleItemsList from './editSale/EditSaleItemsList.svelte';
 	import { editorKindFor, type EditorKind } from './editSale/editSaleViews';
 	import EditSaleFooter from './editSale/EditSaleFooter.svelte';
-	import EditSaleModalHeader from './editSale/EditSaleModalHeader.svelte';
 	import { createPlaceholder, type AddItemKind } from './editSale/addItemKinds';
 	import {
 		applyLensEdit,
@@ -51,19 +50,22 @@
 	} from './editSale/editSaleModalHelpers';
 	import EditSalePersonsTab from './editSale/EditSalePersonsTab.svelte';
 	import { EditPersons } from './groups/editPersons.svelte';
+	import { EditSaleCashea } from '$lib/components/cashea/sales/editSaleCashea.svelte';
+	import CasheaFinancingForm from '$lib/components/cashea/sales/CasheaFinancingForm.svelte';
+	import type { CasheaOrderWithTranches } from '$lib/server/db/queries/cashea/orders';
+	import type { CasheaPlan } from '$lib/server/db/schema/cashea';
 	import type { ItemGroup } from '$lib/shared/saleItemGroups';
 	interface Props {
 		open: boolean;
 		sale?: SaleWithRelations;
 		items?: SaleItemWithDetails[];
 		treatments: SupplierTreatment[];
-		/** Sale prescription row (DP / nasal measures source for lens pairs). */
 		prescription?: Prescription | null;
-		/** Adapter quote (D1): mutually exclusive with `sale`. */
 		quote?: QuoteWithRelations;
 		quoteItems?: QuoteItemWithDetails[];
-		/** Current per-person groups of the sale/quote. */
 		itemGroups?: ItemGroup[];
+		casheaOrder?: CasheaOrderWithTranches | null;
+		casheaPlans?: CasheaPlan[];
 		onSuccess?: () => void;
 	}
 
@@ -76,6 +78,8 @@
 		quote,
 		quoteItems = [],
 		itemGroups = [],
+		casheaOrder = null,
+		casheaPlans = [],
 		onSuccess
 	}: Props = $props();
 
@@ -137,36 +141,41 @@
 
 	function backToList() {
 		view = 'list';
-
 		staggerRows = true;
 		clearTimeout(staggerTimer);
 		staggerTimer = setTimeout(() => (staggerRows = false), 420);
 	}
-
-	function inFly(node: HTMLElement) {
-		return view === 'list'
-			? fly(node, { x: -28, duration: 280, easing: cubicOut })
-			: fly(node, { x: 28, duration: 280, easing: cubicOut });
-	}
+	const inFly = (node: HTMLElement) =>
+		fly(node, { x: view === 'list' ? -28 : 28, duration: 280, easing: cubicOut });
 
 	let originalQuoteItems = $state<QuoteItemWithDetails[]>([]);
-	let quoteChanges = $derived.by(() => {
-		if (mode !== 'quote' || !quote) return { changed: false, itemsChanged: false };
-		return quoteHasChanges(quote, originalQuoteItems, {
-			dateIso: saleDate,
-			validUntilIso: validUntil,
-			notes,
-			isCashea,
-			discount,
-			discountType,
-			items: editableItems
-		});
-	});
+	const cashea = new EditSaleCashea(() => ({
+		mode,
+		plans: casheaPlans,
+		order: casheaOrder,
+		isCashea,
+		totalUsd: previewTotals.total,
+		paidAmountBcvUsd: sale?.paidAmountBcvUsd ?? 0,
+		saleDateIso: saleDate
+	}));
 
 	let hasChanges = $derived.by(() => {
-		if (persons.changed) return true;
-		if (mode === 'quote') return quoteChanges.changed;
+		if (persons.changed || cashea.changed) return true;
+		if (mode === 'quote') {
+			return quote
+				? quoteHasChanges(quote, originalQuoteItems, {
+						dateIso: saleDate,
+						validUntilIso: validUntil,
+						notes,
+						isCashea,
+						discount,
+						discountType,
+						items: editableItems
+					}).changed
+				: false;
+		}
 		return (
+			measuresChangedNow ||
 			hasChangesForSale(
 				sale!,
 				saleDate,
@@ -176,16 +185,13 @@
 				isCashea,
 				editableItems,
 				items
-			) || measuresChangedNow
+			)
 		);
 	});
 	let activeItems = $derived(editableItems.filter((item) => !item._removed));
 	let mainItems = $derived(activeItems.filter((item) => item.itemType !== SaleItemType.TREATMENT));
 	let removedCount = $derived(editableItems.filter((item) => item._removed).length);
 	let previewTotals = $derived(previewSubtotalForItems(activeItems, discount, discountType));
-	let previewSubtotal = $derived(previewTotals.subtotal);
-	let previewGlobalDiscount = $derived(previewTotals.globalDiscount);
-	let previewTotal = $derived(previewTotals.total);
 	let lensRangeWarnings = $derived(collectLensRangeWarnings(activeItems, getCachedLensItem));
 
 	function seedFromProps() {
@@ -224,6 +230,7 @@
 		reasonError = '';
 		editableItems = items.map(existingItemToInput);
 		measures = measuresFromSeed(seedMeasures);
+		cashea.seed(casheaPlans, sale?.total ?? 0, casheaOrder);
 		seedCatalogCacheLogged(items, 'sale');
 	}
 
@@ -233,9 +240,13 @@
 	});
 
 	$effect(() => {
-		if (open) {
-			document.body.style.overflow = 'hidden';
-		}
+		if (!open || mode !== 'sale') return;
+		const nextTotal = previewTotals.total;
+		untrack(() => cashea.syncForTotal(nextTotal));
+	});
+
+	$effect(() => {
+		if (open) document.body.style.overflow = 'hidden';
 		return () => {
 			document.body.style.overflow = '';
 		};
@@ -322,21 +333,13 @@
 		}
 	}
 
-	function restoreItem(item: EditableItem) {
-		editableItems = restoreEditableItem(editableItems, item);
-	}
-
-	function removeChild(child: EditableItem) {
-		editableItems = removeEditableChild(editableItems, child);
-	}
+	const restoreItem = (item: EditableItem) =>
+		(editableItems = restoreEditableItem(editableItems, item));
+	const removeChild = (child: EditableItem) =>
+		(editableItems = removeEditableChild(editableItems, child));
 
 	function validate(): boolean {
-		const result = validateEditModal({
-			editingId,
-			mode,
-			activeItems,
-			reason
-		});
+		const result = validateEditModal({ editingId, mode, activeItems, reason });
 		reasonError = result.reasonError;
 		return result.valid;
 	}
@@ -344,6 +347,10 @@
 	async function handleSubmit(skipReorganizeCheck = false) {
 		submitError = '';
 		if (!validate()) return;
+		if (cashea.errors.length > 0) {
+			submitError = cashea.errors[0];
+			return;
+		}
 		if (!skipReorganizeCheck && persons.needsReorganizeConfirm) {
 			persons.confirmReorganize = true;
 			return;
@@ -367,7 +374,8 @@
 					reason,
 					prescription,
 					measures,
-					groupsPatch: persons.patch()
+					groupsPatch: persons.patch(),
+					casheaConfig: cashea.payload()
 				})
 			);
 			submitError = error ?? '';
@@ -411,32 +419,19 @@
 	bodyClass="p-0 bg-surface-drawer"
 >
 	{#snippet header({ onclose })}
-		{#if mode === 'quote' && quote}
-			<EditSaleModalHeader
-				orderNumber={0}
-				numberLabel={formatQuoteNumber(quote.quoteNumber)}
-				title="Modificar presupuesto"
-				entityNoun="presupuesto"
-				customer={quote.customer}
-				bind:isCashea
-				{saving}
-				onClose={onclose}
-			/>
-			{#if view === 'list'}
-				<EditSaleMetaBar bind:saleDate bind:notes bind:validUntil showValidUntil={true} />
-			{/if}
-		{:else if sale}
-			<EditSaleModalHeader
-				orderNumber={sale.orderNumber}
-				customer={sale.customer}
-				bind:isCashea
-				{saving}
-				onClose={onclose}
-			/>
-			{#if view === 'list'}
-				<EditSaleMetaBar bind:saleDate bind:notes />
-			{/if}
-		{/if}
+		<EditSaleHeaderRegion
+			{mode}
+			{quote}
+			{sale}
+			{view}
+			bind:isCashea
+			casheaDisabled={cashea.hasSettledTranches}
+			bind:saleDate
+			bind:notes
+			bind:validUntil
+			{saving}
+			onClose={onclose}
+		/>
 	{/snippet}
 
 	{#key view}
@@ -457,6 +452,20 @@
 					onRemoveChild={removeChild}
 					{persons}
 				/>
+				{#if mode === 'sale' && isCashea && (casheaPlans.length > 0 || casheaOrder)}
+					<div class="px-4 pb-4">
+						<CasheaFinancingForm
+							plans={casheaPlans}
+							bind:draft={cashea.draft}
+							totalUsd={previewTotals.total}
+							orderDateIso={saleDate}
+							existingOrder={casheaOrder}
+							paidAmountBcvUsd={sale?.paidAmountBcvUsd ?? 0}
+							locked={cashea.hasSettledTranches}
+							compact
+						/>
+					</div>
+				{/if}
 			</div>
 		{:else}
 			{@const editing = editableItems.find((item) => item.id === editingId)}
@@ -478,9 +487,9 @@
 
 	{#snippet footer()}
 		<EditSaleFooter
-			subtotal={previewSubtotal}
-			orderDiscountAmount={previewGlobalDiscount}
-			total={previewTotal}
+			subtotal={previewTotals.subtotal}
+			orderDiscountAmount={previewTotals.globalDiscount}
+			total={previewTotals.total}
 			bind:discount
 			bind:discountType
 			bind:reason

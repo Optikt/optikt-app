@@ -10,6 +10,7 @@ import { findQuoteItemGroups } from '$lib/server/db/queries/quotes/itemGroups';
 import { findConvertedSaleSummaryById } from '$lib/server/db/queries/sales/reads';
 import { getEntityHistory } from '$lib/server/db/queries/changeHistory';
 import { getAllTreatments } from '$lib/server/db/queries/suppliers';
+import { getCasheaPlans } from '$lib/server/db/queries/cashea/plans';
 import { SaleItemType } from '$lib/shared/enums/lensTypes';
 import { findLensCatalogItemByIdWithRelations } from '$lib/server/db/queries/lenses/catalog';
 
@@ -24,19 +25,28 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		error(404, 'Presupuesto no encontrado');
 	}
 
-	const [items, preview, auditHistory, sourceQuote, convertedSale, allTreatments, itemGroups] =
-		await Promise.all([
-			getQuoteItemsWithDetails(params.id),
-			getQuoteConversionPreview(params.id),
-			getEntityHistory('quote', params.id, { limit: 50 }),
-			quote.sourceQuoteId ? findQuoteById(quote.sourceQuoteId) : Promise.resolve(null),
-			quote.conversionSaleId
-				? findConvertedSaleSummaryById(quote.conversionSaleId)
-				: Promise.resolve(null),
-			// Igual que /sales/[id]: el drawer de edición necesita el catálogo de tratamientos.
-			getAllTreatments(),
-			findQuoteItemGroups(params.id)
-		]);
+	const [
+		items,
+		preview,
+		auditHistory,
+		sourceQuote,
+		convertedSale,
+		allTreatments,
+		itemGroups,
+		casheaPlans
+	] = await Promise.all([
+		getQuoteItemsWithDetails(params.id),
+		getQuoteConversionPreview(params.id),
+		getEntityHistory('quote', params.id, { limit: 50 }),
+		quote.sourceQuoteId ? findQuoteById(quote.sourceQuoteId) : Promise.resolve(null),
+		quote.conversionSaleId
+			? findConvertedSaleSummaryById(quote.conversionSaleId)
+			: Promise.resolve(null),
+		// Igual que /sales/[id]: el drawer de edición necesita el catálogo de tratamientos.
+		getAllTreatments(),
+		findQuoteItemGroups(params.id),
+		getCasheaPlans({ includeInactive: false })
+	]);
 
 	/** Catálogo de los cristales del presupuesto (tratamientos de fábrica en el meta). */
 	const lensIds = [
@@ -59,6 +69,7 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		convertedSale,
 		allTreatments,
 		lensCatalogItems,
-		itemGroups
+		itemGroups,
+		casheaPlans
 	};
 };

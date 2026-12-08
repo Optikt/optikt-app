@@ -295,6 +295,7 @@
 	open={showConvertModal}
 	forceCustomerRequired={convertForceCustomer}
 	persons={{ items: groupViews, groups: data.itemGroups }}
+	casheaPlans={data.casheaPlans}
 	onclose={() => (showConvertModal = false)}
 />
 

@@ -13,17 +13,22 @@
 	import SaleDetailMobileBar from '$lib/components/sales/detail/SaleDetailMobileBar.svelte';
 	import SaleDetailNotices from '$lib/components/sales/detail/SaleDetailNotices.svelte';
 	import SaleDetailPayments from '$lib/components/sales/detail/SaleDetailPayments.svelte';
+	import SaleCasheaDetailCard from '$lib/components/cashea/sales/SaleCasheaDetailCard.svelte';
 	import SalePaymentDrawer from '$lib/components/sales/detail/SalePaymentDrawer.svelte';
 	import SalePaymentsHistoryDrawer from '$lib/components/sales/detail/SalePaymentsHistoryDrawer.svelte';
 	import SaleInvoiceCalculator from '$lib/components/sales/detail/SaleInvoiceCalculator.svelte';
 	import { PDFViewerModal } from '$lib/components/pdf';
-	import { canOperate, canManageSaleByOwner } from '$lib/shared/enums';
+	import { canOperate, canManageSaleByOwner, SaleStatus, UserRole } from '$lib/shared/enums';
 	import { formatDate, getBackUrl, replaceUrlSearch } from '$lib/utils';
-	import { SALE_PAID_EPSILON } from '$lib/shared/saleBalance';
+	import {
+		SALE_PAID_EPSILON,
+		saleBalance,
+		saleIsPaid,
+		salePaymentPercent
+	} from '$lib/shared/saleBalance';
 	import { parseSaleAction } from '$lib/components/sales/listParams';
 	import { page } from '$app/state';
 	import { getErrorMessage } from '$lib/utils/errors';
-	import { SaleStatus, UserRole } from '$lib/shared/enums';
 	import { getExchangeRatesStore } from '$lib/stores/exchangeRates.svelte';
 	import { SaleItemType, FreeItemEnrichmentStatus } from '$lib/shared/enums/lensTypes';
 	import type { MovementWithDetails } from '$lib/server/db/queries/inventoryMovements';
@@ -51,60 +56,31 @@
 	let showEditModal = $state(false);
 	let showOrganizer = $state(false);
 	const groupViews = $derived(persistedGroupItems(items, (i) => i.parentSaleItemId));
-	// Drawer state
 	let showDrawer = $state(false);
 	let printingTickera = $state(false);
 	let drawerResetCount = $state(0);
-
-	// Stock movements modal
 	let showStockModal = $state(false);
-
-	// PDF preview modal
 	let showPdfPreview = $state(false);
-
-	// Invoice calculator drawer
 	let showCalculator = $state(false);
-
-	// Audit history drawer
 	let showAuditDrawer = $state(false);
 	let expandedAuditEventId = $state<string | null>(null);
 	let auditHistory = $state(untrack(() => data.auditHistory));
-
-	// «Pagos de la venta» drawer (mounted outside the @container wrapper below,
-	// next to the audit drawer — same reason: containment offsets `fixed`).
 	let showPaymentsDrawer = $state(false);
 	let paymentsCard = $state<{ requestVoid: (p: SalePaymentWithUsers) => void } | undefined>(
 		undefined
 	);
-
-	// ── Mobile bottom bar: visible only when the PAGE container is <700px.
-	// A ResizeObserver on the container (not a viewport query) so the sidebar
-	// open/close reflow drives the switch, like every other layout rule here.
 	const pageWidth = new NarrowContainer();
-	/** Load instant comes from the audit create event — sale.createdAt is the business date now. */
 	let saleLoadedAt = $derived(
 		auditHistory.find((e) => e.entityType === 'sale' && e.action === 'create')?.changedAt ??
 			sale.createdAt
 	);
 	let pdfUrl = $derived(resolve(`/api/pdf/sale/${sale.id}`));
-
-	function openStockModal() {
-		showStockModal = true;
-	}
-
-	function closeStockModal() {
-		showStockModal = false;
-	}
-
-	// State transition
 	let showStatusModal = $state(false);
 	let statusModalPreset = $state<SaleStatus[] | undefined>(undefined);
 
 	let formattedOrderNumber = $derived(`#${String(sale.orderNumber).padStart(4, '0')}`);
-	let remainingBcvUsd = $derived(Math.max(0, sale.total - sale.paidAmountBcvUsd));
-	let paymentProgressPercent = $derived(
-		sale.total > 0 ? Math.min(100, (sale.paidAmountBcvUsd / sale.total) * 100) : 0
-	);
+	let remainingBcvUsd = $derived(saleBalance(sale));
+	let paymentProgressPercent = $derived(salePaymentPercent(sale));
 	let canAct = $derived(canOperate(data.user.role));
 	let canManageSale = $derived(canManageSaleByOwner(data.user.role, data.user.id, sale.sellerId));
 	let isPending = $derived(sale.status === SaleStatus.PENDING);
@@ -199,9 +175,8 @@
 		syncFromData();
 		showDrawer = false;
 
-		// Sale just became fully paid — offer to move it forward
-		// (PENDING → IN_PROGRESS/READY/COMPLETED, IN_PROGRESS → READY/COMPLETED, READY → COMPLETED).
-		if (sale.paidAmountBcvUsd >= sale.total - 0.01 && (isPending || isInProgress || isReady)) {
+		// Sale just became settled in store — offer to move it forward
+		if (saleIsPaid(sale) && (isPending || isInProgress || isReady)) {
 			statusModalPreset = nextStatusTargets(sale.status) ?? undefined;
 			showStatusModal = true;
 		}
@@ -335,6 +310,10 @@
 			<div
 				class="grid grid-cols-1 items-start gap-3 @min-[700px]:grid-cols-[1fr_1fr] @min-[1060px]:grid-cols-1"
 			>
+				{#if data.casheaOrder}
+					<SaleCasheaDetailCard order={data.casheaOrder} canOpenCasheaModule={isAdmin} />
+				{/if}
+
 				<SaleDetailPayments
 					bind:this={paymentsCard}
 					{payments}
@@ -358,7 +337,7 @@
 						showAuditDrawer = true;
 					}}
 					movementsCount={movements.length}
-					onOpenMovements={openStockModal}
+					onOpenMovements={() => (showStockModal = true)}
 					{lastUpdatedLabel}
 				/>
 			</div>
@@ -391,13 +370,11 @@
 			expandedAuditEventId = null;
 			showAuditDrawer = true;
 		}}
-		onOpenStock={openStockModal}
+		onOpenStock={() => (showStockModal = true)}
 	/>
 {/if}
 
-<!-- Fixed-position overlays live OUTSIDE the @container wrapper: container-type
-     containment would make `fixed` descendants relative to the page box. -->
-<SaleStockDrawer {movements} open={showStockModal} onclose={closeStockModal} />
+<SaleStockDrawer {movements} open={showStockModal} onclose={() => (showStockModal = false)} />
 
 <SalePaymentDrawer
 	bind:open={showDrawer}
@@ -429,6 +406,8 @@
 	treatments={data.allTreatments}
 	prescription={data.prescription}
 	itemGroups={data.itemGroups}
+	casheaOrder={data.casheaOrder}
+	casheaPlans={data.casheaPlans}
 	onSuccess={handleEditSuccess}
 />
 
@@ -489,6 +468,7 @@
 	{payments}
 	total={sale.total}
 	paidAmount={sale.paidAmountBcvUsd}
+	casheaFinancedAmount={sale.casheaFinancedAmountUsd}
 	canVoid={canAct && !isCancelled}
 	onVoidRequest={(payment) => {
 		showPaymentsDrawer = false;

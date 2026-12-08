@@ -14,6 +14,7 @@
 		<NewSaleForm
 			suppliers={data.suppliers}
 			nextOrderNumber={data.nextOrderNumber}
+			casheaPlans={data.casheaPlans}
 			defaultTaxRate={data.defaultTaxRate}
 			canEditOrderNumber={data.isAdmin}
 		>

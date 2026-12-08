@@ -11,6 +11,8 @@
 			idNumber?: string | null;
 		} | null;
 		isCashea: boolean;
+		casheaDisabled?: boolean;
+		casheaDisabledReason?: string;
 		saving: boolean;
 		onClose: () => void;
 		/** Generalización quotes: título y etiqueta del chip. */
@@ -24,6 +26,8 @@
 		orderNumber,
 		customer,
 		isCashea = $bindable(),
+		casheaDisabled = false,
+		casheaDisabledReason,
 		saving,
 		onClose,
 		title = 'Modificar orden',
@@ -41,13 +45,16 @@
 	);
 	const orderId = $derived(numberLabel ?? `#${String(orderNumber).padStart(4, '0')}`);
 	const tooltipText = $derived(
-		isCashea
-			? `Este ${entityNoun} está marcado como compra con Cashea. Clic para quitar la marca.`
-			: `Clic si el cliente pagó con Cashea. Queda registrado en el ${entityNoun}.`
+		casheaDisabled && casheaDisabledReason
+			? casheaDisabledReason
+			: isCashea
+				? `Este ${entityNoun} está marcado como compra con Cashea. Clic para quitar la marca.`
+				: `Clic si el cliente pagó con Cashea. Queda registrado en el ${entityNoun}.`
 	);
 
 	function toggleCashea() {
-		if (!saving && !clicked) clicked = true;
+		if (casheaDisabled || saving) return;
+		if (!clicked) clicked = true;
 		isCashea = !isCashea;
 	}
 </script>
@@ -83,8 +90,11 @@
 			type="button"
 			role="switch"
 			aria-checked={isCashea}
+			aria-disabled={casheaDisabled || saving}
 			onclick={toggleCashea}
 			class={`cashea-toggle group flex items-center gap-2.5 rounded-xl border py-1.5 pr-3.5 pl-2 text-left transition-all duration-200 ${
+				casheaDisabled ? 'cursor-not-allowed opacity-75 ' : ''
+			}${
 				isCashea
 					? 'border-brand-gold bg-brand-gold text-brand-navy'
 					: 'border-white/30 bg-white/8 text-white'

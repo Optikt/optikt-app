@@ -12,8 +12,17 @@
 	import { getNextOrderNumberCommand } from '$lib/remote/sales/status.remote';
 	import CustomerLookupInput from '$lib/components/sales/CustomerLookupInput.svelte';
 	import CasheaCheckbox from '$lib/components/sales/CasheaCheckbox.svelte';
+	import CasheaFinancingForm from '$lib/components/cashea/sales/CasheaFinancingForm.svelte';
+	import {
+		createInitialCasheaSaleDraft,
+		getCasheaSaleDraftErrors,
+		toSaleCasheaConfigInput,
+		type CasheaSaleDraft
+	} from '$lib/components/cashea/sales/casheaSaleDraft';
+	import { nowISO, toCaracasISODate } from '$lib/dates';
 	import TriggerTooltip from '$lib/components/ui/TriggerTooltip.svelte';
 	import { logger } from '$lib/utils/logger';
+	import type { CasheaPlan } from '$lib/server/db/schema/cashea';
 	import type { QuoteWithRelations } from '$lib/server/db/queries/quotes/types';
 	import type { QuoteConversionPreview } from '$lib/shared/quotes/conversionPreview';
 	import type { NewCustomerData } from '$lib/components/sales/newSaleTypes';
@@ -33,10 +42,18 @@
 		forceCustomerRequired?: boolean;
 		/** Per-person groups + lines (choose the customer's formula). */
 		persons?: { items: GroupItemView[]; groups: ItemGroup[] };
+		casheaPlans?: CasheaPlan[];
 		onclose: () => void;
 	}
 
-	let { quote, open, forceCustomerRequired = false, persons, onclose }: Props = $props();
+	let {
+		quote,
+		open,
+		forceCustomerRequired = false,
+		persons,
+		casheaPlans = [],
+		onclose
+	}: Props = $props();
 
 	/** Quote LENS_PAIR whose Rx becomes the customer's current one (null = "Ninguna"). */
 	let primaryChoice = $state<string | null>(null);
@@ -104,12 +121,22 @@
 	const hasCustomer = $derived(
 		!!customerId || (newCustomer !== null && !!newCustomer.firstName && !!newCustomer.lastName)
 	);
-	const missing = $derived(hasCustomer ? [] : ['Cliente']);
-
-	// ── Cashea (D4): viene marcado desde el presupuesto, editable aquí ────
-	// seed inicial; el $effect de open recalcula.
 	// svelte-ignore state_referenced_locally
 	let isCashea = $state(quote.isCashea);
+	let casheaDraft = $state<CasheaSaleDraft>(
+		createInitialCasheaSaleDraft(
+			untrack(() => casheaPlans),
+			untrack(() => quote.total)
+		)
+	);
+	const casheaErrors = $derived(
+		isCashea && casheaPlans.length > 0
+			? getCasheaSaleDraftErrors(casheaDraft, casheaPlans, quote.total)
+			: []
+	);
+	let converting = $state(false);
+	const missing = $derived([...(hasCustomer ? [] : ['Cliente']), ...casheaErrors]);
+	const canConvert = $derived(missing.length === 0 && !converting);
 
 	// ── Revisión (misma query que el hero) ────────────────────────────────
 	let preview = $state<QuoteConversionPreview | null>(null);
@@ -124,6 +151,7 @@
 		if (isOpen && !wasOpen) {
 			untrack(() => {
 				isCashea = quote.isCashea;
+				casheaDraft = createInitialCasheaSaleDraft(casheaPlans, quote.total);
 				primaryChoice = persons ? defaultPrimaryLens(persons.items, persons.groups) : null;
 				customerId = quote.customer?.id ?? '';
 				selectedCustomer = null;
@@ -167,10 +195,8 @@
 	}
 
 	// ── Submit ────────────────────────────────────────────────────────────
-	let converting = $state(false);
-
 	async function handleConvert(): Promise<void> {
-		if (!hasCustomer || converting) return;
+		if (!canConvert) return;
 		converting = true;
 		try {
 			const result = await convertQuoteToSale({
@@ -179,6 +205,8 @@
 				newCustomer:
 					newCustomer && newCustomer.firstName && newCustomer.lastName ? newCustomer : undefined,
 				isCashea,
+				cashea:
+					isCashea && casheaPlans.length > 0 ? toSaleCasheaConfigInput(casheaDraft) : undefined,
 				primaryQuoteItemId: persons ? primaryChoice : undefined
 			});
 			if (result.success) {
@@ -335,6 +363,16 @@
 						: 'Financia el saldo a través de Cashea'}
 				/>
 
+				{#if isCashea && casheaPlans.length > 0}
+					<CasheaFinancingForm
+						plans={casheaPlans}
+						bind:draft={casheaDraft}
+						totalUsd={quote.total}
+						orderDateIso={toCaracasISODate(nowISO())}
+						compact
+					/>
+				{/if}
+
 				{#if persons && (persons.groups.length > 0 || persons.items.some((i) => i.itemType === 'LENS_PAIR'))}
 					<ConvertPersonsSection
 						items={persons.items}
@@ -424,11 +462,10 @@
 							{...props}
 							type="button"
 							onclick={() => {
-								if (hasCustomer && !converting) void handleConvert();
+								if (canConvert) void handleConvert();
 							}}
-							aria-disabled={!hasCustomer || converting}
-							class="inline-flex h-10 items-center gap-2 rounded-lg px-4 text-[13px] font-bold {hasCustomer &&
-							!converting
+							aria-disabled={!canConvert}
+							class="inline-flex h-10 items-center gap-2 rounded-lg px-4 text-[13px] font-bold {canConvert
 								? 'bg-brand-gold text-brand-navy hover:bg-brand-gold-dark'
 								: 'cursor-not-allowed bg-white/15 text-white/50'}"
 						>
@@ -452,13 +489,13 @@
 					/>
 				</div>
 				<!-- En táctil no hay hover: el aviso de faltantes también va inline -->
-				{#if !hasCustomer}
+				{#if missing.length > 0}
 					<p
 						class="mt-1.5 flex items-center gap-1.5 rounded-md bg-white/10 px-2.5 py-1.5 text-[12px] text-brand-gold"
 						role="status"
 					>
 						<Info class="h-3.5 w-3.5" />
-						Falta completar: Cliente
+						Falta completar: {missing.join(' · ')}
 					</p>
 				{/if}
 			</footer>

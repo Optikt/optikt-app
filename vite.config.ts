@@ -66,6 +66,7 @@ export default defineConfig({
 				'src/lib/components/sales/wizardSubmission.ts',
 				// Helpers puros de presupuestos (Sonar cuenta como 0 % lo que no sale en lcov).
 				'src/lib/components/quotes/**/*.ts',
+				'src/lib/components/cashea/**/*.ts',
 				'src/lib/components/sales/saleDisplay.ts',
 				'src/lib/components/sales/saleRowActions.ts',
 				'src/lib/components/sales/payments/paymentFormValues.ts',

@@ -17,6 +17,7 @@ import {
 } from '$lib/components/quotes/editQuote/quoteEditAdapter';
 import { buildUpdateSalePayload, type UpdateSaleDraft } from '../editSaleDraft';
 import type { ItemGroup } from '$lib/shared/saleItemGroups';
+import type { SaleCasheaConfigInput } from '$lib/schemas/cashea';
 
 /** Per-person grouping changes from the Personas tab (only what changed is sent). */
 export interface GroupsPatch {
@@ -38,6 +39,7 @@ export interface SubmitSaleEditInput {
 	originalItems: SaleItemWithDetails[];
 	draft: UpdateSaleDraft;
 	groupsPatch?: GroupsPatch;
+	casheaConfig?: SaleCasheaConfigInput;
 }
 
 /** Devuelve `null` si guardó, o el mensaje de error ya notificado con toast. */
@@ -70,6 +72,7 @@ export async function submitEditSale(
 		if (input.groupsPatch?.primaryLensItemId !== undefined) {
 			payload.primaryLensItemId = input.groupsPatch.primaryLensItemId;
 		}
+		if (input.casheaConfig) payload.cashea = input.casheaConfig;
 		const result = await updateSale(payload);
 		if (result.success) {
 			toast.success('Venta actualizada');
@@ -104,6 +107,7 @@ export interface EditSubmitState {
 	prescription: { dp: number | null; npRight: number | null; npLeft: number | null } | null;
 	measures: { odDp: number | null; odDnp: number | null; osDnp: number | null };
 	groupsPatch: GroupsPatch;
+	casheaConfig?: SaleCasheaConfigInput;
 }
 
 export function buildEditSubmitInput(
@@ -129,6 +133,7 @@ export function buildEditSubmitInput(
 		mode: 'sale',
 		sale: st.sale!,
 		groupsPatch: st.groupsPatch,
+		casheaConfig: st.casheaConfig,
 		originalItems: st.items,
 		draft: {
 			saleDate: st.saleDate,

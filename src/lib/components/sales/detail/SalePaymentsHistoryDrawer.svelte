@@ -12,14 +12,24 @@
 		payments: SalePaymentWithUsers[];
 		total: number;
 		paidAmount: number;
+		casheaFinancedAmount?: number;
 		canVoid: boolean;
 		/** Card delegates the void flow to the owner (single modal with motivo). */
 		onVoidRequest: (payment: SalePaymentWithUsers) => void;
 	}
 
-	let { open, onclose, payments, total, paidAmount, canVoid, onVoidRequest }: Props = $props();
+	let {
+		open,
+		onclose,
+		payments,
+		total,
+		paidAmount,
+		casheaFinancedAmount = 0,
+		canVoid,
+		onVoidRequest
+	}: Props = $props();
 
-	const balance = $derived(Math.max(0, total - paidAmount));
+	const balance = $derived(Math.max(0, total - paidAmount - casheaFinancedAmount));
 	const activePayments = $derived(payments.filter((p) => !p.voidedAt));
 	const voidedPayments = $derived(payments.filter((p) => p.voidedAt));
 	const ordered = $derived([...activePayments, ...voidedPayments]);
@@ -103,6 +113,12 @@
 			<p class="mt-0.5 text-sm font-bold text-brand-navy tabular-nums">{formatPrice(balance)}</p>
 		</div>
 	</div>
+	{#if casheaFinancedAmount > 0}
+		<p class="mb-3 rounded-lg bg-brand-gold/15 px-3 py-1.5 text-xs text-brand-navy">
+			Financiado por Cashea: <strong class="font-mono">{formatPrice(casheaFinancedAmount)}</strong>
+			(se concilia en módulo Cashea)
+		</p>
+	{/if}
 
 	{#if ordered.length === 0}
 		<p class="px-2 py-7 text-center text-[13px] text-outline italic">

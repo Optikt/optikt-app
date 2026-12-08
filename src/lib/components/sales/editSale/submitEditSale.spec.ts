@@ -80,9 +80,23 @@ describe('submitEditSale · venta', () => {
 		updateSale.mockResolvedValueOnce({ success: true });
 		await submitEditSale({
 			...(saleInput as object),
-			groupsPatch: { groups, primaryLensItemId: 'l-1' }
+			groupsPatch: { groups, primaryLensItemId: 'l-1' },
+			casheaConfig: {
+				planId: '11111111-1111-4111-8111-111111111111',
+				installmentsCount: 6,
+				initialAmountUsd: 40
+			}
 		} as never);
-		expect(updateSale).toHaveBeenCalledWith({ id: 's-1', groups, primaryLensItemId: 'l-1' });
+		expect(updateSale).toHaveBeenCalledWith({
+			id: 's-1',
+			groups,
+			primaryLensItemId: 'l-1',
+			cashea: {
+				planId: '11111111-1111-4111-8111-111111111111',
+				installmentsCount: 6,
+				initialAmountUsd: 40
+			}
+		});
 	});
 });
 

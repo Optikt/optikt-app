@@ -333,7 +333,11 @@
 				</div>
 				<div class="mt-1 mb-2.5 flex flex-wrap justify-between gap-x-2 text-xs text-[#c9d3ea]">
 					<span class="whitespace-nowrap tabular-nums">
-						{formatPrice(paidAmountBcvUsd)} cubierto
+						{#if sale.casheaFinancedAmountUsd > 0}
+							{formatPrice(paidAmountBcvUsd)} inicial · {formatPrice(sale.casheaFinancedAmountUsd)} Cashea
+						{:else}
+							{formatPrice(paidAmountBcvUsd)} cubierto
+						{/if}
 					</span>
 					<span class="shrink-0 tabular-nums">{Math.round(paymentProgressPercent)}%</span>
 				</div>
@@ -347,7 +351,11 @@
 				</div>
 				<div class="mt-1 mb-2.5 flex flex-wrap justify-between gap-x-2 text-xs text-[#c9d3ea]">
 					<span class="whitespace-nowrap tabular-nums">
-						{formatPrice(paidAmountBcvUsd)} cubierto
+						{#if sale.casheaFinancedAmountUsd > 0}
+							{formatPrice(paidAmountBcvUsd)} tienda · {formatPrice(sale.casheaFinancedAmountUsd)} Cashea
+						{:else}
+							{formatPrice(paidAmountBcvUsd)} cubierto
+						{/if}
 					</span>
 					<span class="shrink-0">100%</span>
 				</div>
