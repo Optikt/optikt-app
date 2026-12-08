@@ -4,10 +4,11 @@ import {
 	recalcSalePaidAmount
 } from '$lib/server/db/queries/sales/payments';
 import { findSaleById } from '$lib/server/db/queries/sales/reads';
+import { lockSaleForGroups } from '$lib/server/db/queries/sales/itemGroups';
 import { updateSale as updateSaleQuery } from '$lib/server/db/queries/sales/writes';
 import { db } from '$lib/server/db';
 import { SaleStatus, canManageSaleByOwner } from '$lib/shared/enums';
-import { SALE_PAID_EPSILON } from '$lib/shared/saleBalance';
+import { SALE_PAID_EPSILON, saleBalance } from '$lib/shared/saleBalance';
 import { auditService } from '$lib/server/audit';
 import { eq } from 'drizzle-orm';
 import { salePayments } from '$lib/server/db/schema';
@@ -33,8 +34,14 @@ export async function voidSalePaymentCore(data: VoidPaymentInput, ctx: ActionCon
 		return { success: false as const, error: 'Pago no encontrado' };
 	}
 
-	// All writes in a single transaction: void + recalc + status revert
-	const paidAmount = await db.transaction(async (tx) => {
+	// All writes in a single transaction: lock sale + void + recalc + status revert
+	const { paidAmount, beforeSale, statusChanged } = await db.transaction(async (tx) => {
+		await lockSaleForGroups(data.saleId, tx);
+		const freshSale = await findSaleById(data.saleId, {}, tx);
+		if (!freshSale) {
+			throw new Error('Venta no encontrada');
+		}
+
 		const voided = await voidSalePayment(
 			data.id,
 			{ voidedById: ctx.userId, voidReason: data.reason },
@@ -45,18 +52,21 @@ export async function voidSalePaymentCore(data: VoidPaymentInput, ctx: ActionCon
 		}
 
 		const newPaidAmount = await recalcSalePaidAmount(data.saleId, tx);
-		const remainingStoreDebt = sale.total - newPaidAmount - sale.casheaFinancedAmountUsd;
+		const remainingStoreDebt = saleBalance({ ...freshSale, paidAmountBcvUsd: newPaidAmount });
+		let reverted = false;
 
 		// If sale was COMPLETED but now underpaid in store, revert to PENDING and clear completedAt.
-		if (sale.status === SaleStatus.COMPLETED && remainingStoreDebt > SALE_PAID_EPSILON) {
+		if (freshSale.status === SaleStatus.COMPLETED && remainingStoreDebt > SALE_PAID_EPSILON) {
 			await updateSaleQuery(data.saleId, { status: SaleStatus.PENDING, completedAt: null }, tx);
+			reverted = true;
 		}
 		// If sale was READY (fully paid) but now underpaid in store, reopen to IN_PROGRESS.
-		else if (sale.status === SaleStatus.READY && remainingStoreDebt > SALE_PAID_EPSILON) {
+		else if (freshSale.status === SaleStatus.READY && remainingStoreDebt > SALE_PAID_EPSILON) {
 			await updateSaleQuery(data.saleId, { status: SaleStatus.IN_PROGRESS }, tx);
+			reverted = true;
 		}
 
-		return newPaidAmount;
+		return { paidAmount: newPaidAmount, beforeSale: freshSale, statusChanged: reverted };
 	});
 
 	// Audit logs (best-effort, after transaction succeeds)
@@ -66,13 +76,10 @@ export async function voidSalePaymentCore(data: VoidPaymentInput, ctx: ActionCon
 			excludeFields: ['createdAt', 'updatedAt']
 		});
 	}
-	const statusChangedByVoid =
-		(sale.status === SaleStatus.COMPLETED || sale.status === SaleStatus.READY) &&
-		sale.total - paidAmount - sale.casheaFinancedAmountUsd > SALE_PAID_EPSILON;
-	if (statusChangedByVoid) {
+	if (statusChanged) {
 		const updated = await findSaleById(data.saleId);
 		if (updated) {
-			await auditService.logUpdate('sale', data.saleId, sale, updated, ctx, {
+			await auditService.logUpdate('sale', data.saleId, beforeSale, updated, ctx, {
 				excludeFields: ['createdAt', 'updatedAt', 'deletedAt']
 			});
 		}

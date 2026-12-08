@@ -333,6 +333,28 @@ describe('ordersCore', () => {
 		expect(mocks.updateCasheaOrderMetadata).toHaveBeenCalledTimes(1);
 	});
 
+	it('preserves legacy Cashea sales without cashea_orders on unrelated edits', async () => {
+		mocks.findCasheaOrderBySaleId.mockResolvedValue(null);
+
+		const res = await syncCasheaOrderOnSaleUpdate(
+			{
+				saleId: '33333333-3333-4333-8333-333333333333',
+				previousIsCashea: true,
+				nextIsCashea: true,
+				previousCreatedAt: '2026-09-02T16:00:00.000Z',
+				nextCreatedAt: '2026-09-02T16:00:00.000Z',
+				previousTotalUsd: 100,
+				nextTotalUsd: 100,
+				paidAmountBcvUsd: 100,
+				now: '2026-12-07T16:00:00.000Z'
+			},
+			fakeTx
+		);
+
+		expect(res).toEqual({ casheaFinancedAmountUsd: 0, auditAction: { kind: 'none' } });
+		expect(mocks.insertCasheaOrderWithTranches).not.toHaveBeenCalled();
+	});
+
 	it('cancels only pending tranches on sale cancellation', async () => {
 		const existing = makeOrder();
 		mocks.findCasheaOrderBySaleId.mockResolvedValue(existing);

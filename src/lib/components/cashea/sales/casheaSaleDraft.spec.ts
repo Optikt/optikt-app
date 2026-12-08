@@ -147,7 +147,19 @@ describe('casheaSaleDraft', () => {
 			planId: stdPlan.id,
 			installmentsCount: 3,
 			initialAmountUsd: 30,
-			casheaReference: undefined
+			casheaReference: ''
 		});
+
+		// Empty / incomplete date string never throws inside Svelte $derived
+		expect(previewCasheaSaleDraft(draft, plans, 100, '')).toBeNull();
+		expect(
+			hasCasheaDraftChanges(
+				existingOrder,
+				true,
+				createInitialCasheaSaleDraft(plans, 100, existingOrder),
+				100,
+				''
+			)
+		).toBe(false);
 	});
 });

@@ -39,12 +39,12 @@ Owner rules:
 
 **Órdenes de venta Cashea (`server/cashea/ordersCore.ts`, `queries/cashea/orders.ts`)**
 
-- `syncCasheaOrderForSaleCreate` / `syncCasheaOrderForSaleUpdate` / `cancelCasheaOrderForSale` corren **dentro de la `db.transaction(tx)` de la venta** y mantienen `sales.cashea_financed_amount_usd === cashea_orders.financed_amount_usd` (`0` si la venta no es Cashea o está cancelada).
+- `prepareCasheaOrderForCreate` + `persistCasheaOrderOnCreate`, `syncCasheaOrderOnSaleUpdate` y `cancelCasheaOrderOnSaleCancel` corren **dentro de la `db.transaction(tx)` de la venta** y mantienen `sales.cashea_financed_amount_usd === cashea_orders.financed_amount_usd` (`0` si la venta no es Cashea, es legacy sin orden configurada, o está cancelada).
 - Monto mínimo financiado: **`financedAmountUsd >= $1.00`** (`SaleCasheaConfigSchema` + `orderPayload.ts`), garantizando `gross_amount_usd > 0` en todos los tramos.
 - **Protección de tramos `SETTLED`:** si la orden ya tiene al menos un tramo `SETTLED`, editar la venta solo permite cambiar `casheaReference`; intentar desactivar Cashea, cambiar plan/cuotas/inicial, total o fecha de venta falla explícitamente.
 - **Toggle Cashea OFF → ON:** si ningún tramo está `SETTLED`, desactivar Cashea elimina físicamente `cashea_orders` (y cascada sus tramos `PENDING`) para que reactivar Cashea en la misma venta nunca colisione con `UNIQUE(sale_id)`.
-- **Cancelación de venta:** `cancelCasheaOrderForSale` marca `cashea_orders.status = CANCELLED`, cancela únicamente tramos `PENDING` y **preserva intactos los tramos `SETTLED`** (dinero ya depositado en un lote cerrado), poniendo `sales.cashea_financed_amount_usd = 0`.
-- **Contratos compartidos hacia PR 3:** `recomputeCasheaOrderSettlementStatus(orderId, tx)` en `queries/cashea/orders.ts` recalcula el estado de la orden según sus tramos (`OPEN` / `PARTIALLY_SETTLED` / `SETTLED`, sin tocar `CANCELLED`).
+- **Cancelación de venta:** `cancelCasheaOrderOnSaleCancel` marca `cashea_orders.status = CANCELLED`, cancela únicamente tramos `PENDING` y **preserva intactos los tramos `SETTLED`** (dinero ya depositado en un lote cerrado), poniendo `sales.cashea_financed_amount_usd = 0`.
+- **Contratos compartidos hacia PR 3:** `recomputeCasheaOrderSettlementStatus(orderId, now, executor)` en `queries/cashea/orders.ts` recalcula el estado de la orden según sus tramos (`OPEN` / `PARTIALLY_SETTLED` / `SETTLED`, sin tocar `CANCELLED`).
 - **UI de ventas (`components/cashea/sales/`):** `casheaSaleDraft.ts` gestiona el borrador de financiamiento en nueva venta, conversión de presupuesto y edición. En edición con orden existente, ancla `financedAnchorUsd` al cambiar ítems/total (la diferencia va a la inicial en tienda) salvo que el operador toque explícitamente los campos de Cashea. `CasheaFinancingForm.svelte` respeta modo `locked` cuando existen tramos `SETTLED`.
 
 ## Patrones locales
@@ -63,4 +63,5 @@ Owner rules:
 
 ## Planes completados
 
+- **2026-12 · cashea-pr2-sales-flow** — Flujo completo de ventas Cashea: `saleBalance` + 7 SQLs descontando financiado, `ordersCore` transaccional con protección de tramos `SETTLED` y toggle OFF→ON, UI de financiamiento en wizard/conversión/edición/detalle, y desglose en tickera 80mm + PDF media carta (PR 2)
 - **2026-12 · cashea-pr1-foundations** — Fundaciones del dominio Cashea: migración `0056` (4 tablas + `sales.cashea_financed_amount_usd` + seed de 6 planes), motor puro `casheaCalculations.ts` verificado al centavo contra el Excel y CRUD `/cashea/plans` (PR 1)

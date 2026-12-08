@@ -140,7 +140,10 @@
 		}
 	});
 	let receiptHalfLetterOverflowRisk = $derived(
-		hasHalfLetterReceiptOverflowRisk({ itemLineCount: items.length, paymentCount: payments.length })
+		hasHalfLetterReceiptOverflowRisk({
+			itemLineCount: items.length,
+			paymentCount: payments.length + (sale.casheaFinancedAmountUsd > 0.01 ? 1 : 0)
+		})
 	);
 	let lastUpdatedLabel = $derived(
 		sale.updatedAt ? formatDate(sale.updatedAt, { dateStyle: 'medium', timeStyle: 'short' }) : null

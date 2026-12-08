@@ -152,6 +152,12 @@ export async function syncCasheaOrderOnSaleUpdate(
 	}
 
 	if (!existing) {
+		// Preserve legacy pre-module Cashea sales (isCashea = true, no cashea_orders row)
+		// on unrelated edits unless the caller explicitly configures Cashea or toggles OFF -> ON.
+		if (params.previousIsCashea && !params.config) {
+			assertStoreOverpaymentGuard(params.paidAmountBcvUsd, 0, params.nextTotalUsd);
+			return { casheaFinancedAmountUsd: 0, auditAction: { kind: 'none' } };
+		}
 		const prepared = await prepareCasheaOrderForCreate(
 			{
 				orderDateOrTimestamp: params.nextCreatedAt,

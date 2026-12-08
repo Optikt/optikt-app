@@ -157,7 +157,8 @@ export async function convertQuoteToSaleCore(data: ConvertQuoteInput, ctx: Actio
 			}
 
 			const now = nowISO();
-			const effectiveIsCashea = Boolean(data.cashea) || (data.isCashea ?? freshQuote.isCashea);
+			const effectiveIsCashea =
+				data.isCashea ?? (data.cashea !== undefined ? true : freshQuote.isCashea);
 			const preparedCashea = effectiveIsCashea
 				? await prepareCasheaOrderForCreate(
 						{
@@ -184,7 +185,8 @@ export async function convertQuoteToSaleCore(data: ConvertQuoteInput, ctx: Actio
 					paidAmountBcvUsd: 0,
 					isCashea: effectiveIsCashea,
 					casheaFinancedAmountUsd: preparedCashea?.financedAmountUsd ?? 0,
-					notes: freshQuote.notes ?? null
+					notes: freshQuote.notes ?? null,
+					createdAt: now
 				},
 				tx
 			);

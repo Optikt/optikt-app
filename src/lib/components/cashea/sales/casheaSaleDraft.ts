@@ -197,6 +197,15 @@ export function getCasheaSaleDraftErrors(
 	return errors;
 }
 
+function safeCaracasISODate(value: string): string | null {
+	if (!value || !value.trim()) return null;
+	try {
+		return toCaracasISODate(value);
+	} catch {
+		return null;
+	}
+}
+
 export function previewCasheaSaleDraft(
 	draft: CasheaSaleDraft,
 	plans: readonly CasheaPlan[],
@@ -204,6 +213,8 @@ export function previewCasheaSaleDraft(
 	orderDateIso: string,
 	existing?: CasheaOrder | null
 ): CasheaOrderCalcResult | null {
+	const safeDate = safeCaracasISODate(orderDateIso);
+	if (!safeDate) return null;
 	const initial = parseInitialUsd(draft.initialAmountUsd);
 	if (initial === null || initial < 0) return null;
 	if (r2(totalUsd - initial) < 1) return null;
@@ -213,7 +224,7 @@ export function previewCasheaSaleDraft(
 	if (!keepSnapshot && !plan) return null;
 
 	return computeCasheaOrderBreakdown({
-		orderDate: orderDateIso,
+		orderDate: safeDate,
 		orderTotalUsd: r2(totalUsd),
 		initialAmountUsd: initial,
 		installmentsCount: draft.installmentsCount,
@@ -235,7 +246,8 @@ export function toSaleCasheaConfigInput(draft: CasheaSaleDraft): SaleCasheaConfi
 		planId: draft.planId,
 		installmentsCount: draft.installmentsCount,
 		initialAmountUsd: parseInitialUsd(draft.initialAmountUsd) ?? 0,
-		casheaReference: draft.casheaReference.trim() || undefined
+		// Send empty string explicitly so editing can clear an existing casheaReference (server maps '' -> null)
+		casheaReference: draft.casheaReference.trim()
 	};
 }
 
@@ -249,6 +261,7 @@ export function hasCasheaDraftChanges(
 	if (!isCashea) return existing !== null;
 	if (!existing) return true;
 	const initial = parseInitialUsd(draft.initialAmountUsd);
+	const nextDate = safeCaracasISODate(nextOrderDateIso);
 	return (
 		draft.planId !== existing.planId ||
 		draft.installmentsCount !== existing.installmentsCount ||
@@ -256,6 +269,6 @@ export function hasCasheaDraftChanges(
 		Math.abs(initial - existing.initialAmountUsd) > 0.001 ||
 		(draft.casheaReference.trim() || null) !== existing.casheaReference ||
 		Math.abs(r2(nextTotalUsd) - existing.orderTotalUsd) > 0.001 ||
-		toCaracasISODate(nextOrderDateIso) !== existing.orderDate
+		(nextDate !== null && nextDate !== existing.orderDate)
 	);
 }

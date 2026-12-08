@@ -162,6 +162,7 @@ Owner rules: el consumo FIFO de venta vive acá pero delega en `inventory` (`con
 
 ## Planes completados
 
+- **2026-12 · cashea-pr2-sales-flow** — Integración Cashea en ventas, presupuestos, cobranzas y recibos: saldo de cliente en tienda (`total - paid - casheaFinanced`), guard de sobrepago y tramos conciliados, selector/edición/detalle Cashea y desglose en tickera + PDF media carta (PR 2)
 - **2026-11 · sale-item-groups** — Agrupar ítems por persona en ventas y presupuestos (reparto por unidades sin dividir líneas, códigos `N-1`, orden por persona, fórmula principal anclada al cristal y confirmación al reorganizar) (#232)
 - **2026-11 · sales-list-mobile** — Listado /sales en móvil + búsqueda global plegable en el shell (kit móvil compartido, mockup ventas-listado-mobile) (#228)
 - **2026-11 · detalle-venta-bplus** — Detalle de venta B+: pantallas grandes, pagos con quién+motivo, stock drawer, historial con diff y móvil (#225)

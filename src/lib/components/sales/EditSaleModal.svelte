@@ -51,7 +51,7 @@
 	import EditSalePersonsTab from './editSale/EditSalePersonsTab.svelte';
 	import { EditPersons } from './groups/editPersons.svelte';
 	import { EditSaleCashea } from '$lib/components/cashea/sales/editSaleCashea.svelte';
-	import CasheaFinancingForm from '$lib/components/cashea/sales/CasheaFinancingForm.svelte';
+	import EditSaleCasheaSection from '$lib/components/cashea/sales/EditSaleCasheaSection.svelte';
 	import type { CasheaOrderWithTranches } from '$lib/server/db/queries/cashea/orders';
 	import type { CasheaPlan } from '$lib/server/db/schema/cashea';
 	import type { ItemGroup } from '$lib/shared/saleItemGroups';
@@ -153,10 +153,12 @@
 		mode,
 		plans: casheaPlans,
 		order: casheaOrder,
+		wasOriginallyCashea: Boolean(sale?.isCashea),
 		isCashea,
 		totalUsd: previewTotals.total,
 		paidAmountBcvUsd: sale?.paidAmountBcvUsd ?? 0,
-		saleDateIso: saleDate
+		saleDate,
+		originalSaleDate: sale?.saleDate ?? null
 	}));
 
 	let hasChanges = $derived.by(() => {
@@ -202,6 +204,8 @@
 		creating = false;
 		view = 'list';
 		staggerRows = false;
+		reason = '';
+		reasonError = '';
 		persons.seed(itemGroups, sale?.primaryLensItemId ?? null);
 
 		if (mode === 'quote' && quote) {
@@ -212,8 +216,6 @@
 			isCashea = quote.isCashea ?? false;
 			discount = quote.discount;
 			discountType = quote.discountType;
-			reason = '';
-			reasonError = '';
 			editableItems = quoteItems.map(quoteItemToEditable);
 			originalQuoteItems = quoteItems;
 			measures = { ...EMPTY_MEASURES };
@@ -226,8 +228,6 @@
 		isCashea = sale?.isCashea ?? false;
 		discount = sale?.discount ?? 0;
 		discountType = sale?.discountType ?? DiscountType.FIXED;
-		reason = '';
-		reasonError = '';
 		editableItems = items.map(existingItemToInput);
 		measures = measuresFromSeed(seedMeasures);
 		cashea.seed(casheaPlans, sale?.total ?? 0, casheaOrder);
@@ -240,7 +240,7 @@
 	});
 
 	$effect(() => {
-		if (!open || mode !== 'sale') return;
+		if (!open || mode !== 'sale' || !isCashea) return;
 		const nextTotal = previewTotals.total;
 		untrack(() => cashea.syncForTotal(nextTotal));
 	});
@@ -452,19 +452,15 @@
 					onRemoveChild={removeChild}
 					{persons}
 				/>
-				{#if mode === 'sale' && isCashea && (casheaPlans.length > 0 || casheaOrder)}
-					<div class="px-4 pb-4">
-						<CasheaFinancingForm
-							plans={casheaPlans}
-							bind:draft={cashea.draft}
-							totalUsd={previewTotals.total}
-							orderDateIso={saleDate}
-							existingOrder={casheaOrder}
-							paidAmountBcvUsd={sale?.paidAmountBcvUsd ?? 0}
-							locked={cashea.hasSettledTranches}
-							compact
-						/>
-					</div>
+				{#if mode === 'sale' && isCashea}
+					<EditSaleCasheaSection
+						{cashea}
+						plans={casheaPlans}
+						existingOrder={casheaOrder}
+						totalUsd={previewTotals.total}
+						orderDateIso={cashea.orderDateIso}
+						paidAmountBcvUsd={sale?.paidAmountBcvUsd ?? 0}
+					/>
 				{/if}
 			</div>
 		{:else}

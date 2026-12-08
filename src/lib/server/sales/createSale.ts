@@ -99,7 +99,7 @@ export async function createSaleCore(data: CreateSaleInput, ctx: ActionContext) 
 	const liveBcvRate = await getExchangeRateValue('USD');
 	const snapshotBcvRate = liveBcvRate !== null && liveBcvRate > 0 ? liveBcvRate : null;
 	const createdAt = composeBusinessTimestamp(data.saleDate);
-	const effectiveIsCashea = Boolean(data.cashea) || Boolean(data.isCashea);
+	const effectiveIsCashea = data.isCashea ?? Boolean(data.cashea);
 
 	// All writes in a single transaction
 	let txResult: {

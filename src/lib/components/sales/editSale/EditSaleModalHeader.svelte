@@ -110,7 +110,11 @@
 			<span class="flex flex-col gap-px leading-[1.15]">
 				<span class="text-[13px] font-bold">{isCashea ? 'Compra con Cashea' : 'Sin Cashea'}</span>
 				<span class={`text-[12px] ${isCashea ? 'text-on-secondary' : 'text-[#b8c4de]'}`}>
-					{isCashea ? 'Sí · clic para quitar' : 'No · clic para marcar'}
+					{isCashea
+						? casheaDisabled
+							? 'Sí · tramos conciliados'
+							: 'Sí · clic para quitar'
+						: 'No · clic para marcar'}
 				</span>
 			</span>
 		</button>

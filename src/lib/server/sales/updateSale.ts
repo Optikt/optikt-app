@@ -458,7 +458,7 @@ export async function updateSaleCore(data: UpdateSaleInput, ctx: ActionContext) 
 			afterHeader: {
 				saleDate: data.saleDate ?? beforeSale.createdAt,
 				notes: data.notes ?? beforeSale.notes,
-				isCashea: data.isCashea ?? beforeSale.isCashea,
+				isCashea: updatedSale.isCashea,
 				discount: data.discount ?? beforeSale.discount,
 				discountType: data.discountType ?? beforeSale.discountType
 			},
