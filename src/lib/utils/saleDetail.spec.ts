@@ -108,17 +108,21 @@ describe('auditDiffRows', () => {
 			action: 'update',
 			changes: {
 				total: { old: 130, new: 140 },
-				isCashea: { old: false, new: true }
+				isCashea: { old: false, new: true },
+				casheaFinancedAmountUsd: { old: 0, new: 60 }
 			}
 		});
 		const rows = auditDiffRows(event);
 		const total = rows.find((r) => r.field === 'total');
 		const cashea = rows.find((r) => r.field === 'isCashea');
+		const financed = rows.find((r) => r.field === 'casheaFinancedAmountUsd');
 		// Money fields are formatted with the repo's canonical money formatter.
 		expect(total?.from).toBe(formatPrice(130));
 		expect(total?.to).toBe(formatPrice(140));
 		expect(cashea?.from).toBe('No');
 		expect(cashea?.to).toBe('Sí');
+		expect(financed?.from).toBe(formatPrice(0));
+		expect(financed?.to).toBe(formatPrice(60));
 	});
 
 	it('hasAuditDetail is true with reason only, false for bare events', () => {

@@ -8,7 +8,7 @@ import {
 import type { Prescription, SaleItem } from '$lib/server/db/schema';
 import { findCustomerById } from '$lib/server/db/queries/customers';
 import { db } from '$lib/server/db';
-import { sales, saleItems, products, lensCatalogItems } from '$lib/server/db/schema';
+import { sales, saleItems } from '$lib/server/db/schema';
 import { eq, and, isNull } from 'drizzle-orm';
 import { SaleStatus, UserRole, canManageSaleByOwner } from '$lib/shared/enums';
 import { computeDiscount } from '$lib/utils';
@@ -20,6 +20,7 @@ import {
 	type SaleAuditDiffContext
 } from '$lib/server/sales/saleAuditDiff';
 import { revertSaleInventory } from '$lib/server/sales/revertSaleInventory';
+import { restoreSaleItemsCachedStock } from '$lib/server/sales/restoreSaleStock';
 import { nowISO } from '$lib/dates';
 import { insertSaleItem } from '$lib/server/sales/saleItemInsert';
 import { validateTreatmentItems } from '$lib/server/treatmentValidation';
@@ -38,6 +39,12 @@ import {
 	type PersistSaleGroupsResult
 } from '$lib/server/sales/saleItemGroupsCore';
 import { remapGroupItemIds, validateItemGroups } from '$lib/shared/saleItemGroups';
+import {
+	CasheaOrderValidationError,
+	logCasheaOrderAudit,
+	syncCasheaOrderOnSaleUpdate,
+	type CasheaOrderAuditAction
+} from '$lib/server/cashea/ordersCore';
 import type { ActionContext } from '$lib/server/actionContext';
 
 class SaleUpdateError extends Error {}
@@ -149,14 +156,12 @@ export async function updateSaleCore(data: UpdateSaleInput, ctx: ActionContext) 
 	let beforePrimaryUsed: string | null = existing.primaryLensItemId;
 	let logicalBeforePrimary: string | null = existing.primaryLensItemId;
 
-	// All writes in a single transaction
 	const beforeItems: SaleItem[] = [];
+	let casheaAudit: CasheaOrderAuditAction = { kind: 'none' };
 	let txResult: { sale: typeof existing | undefined; prescription: Prescription | null };
 	try {
-		// A race on the reassigned number surfaces as the same friendly duplicate error
 		txResult = await db
 			.transaction(async (tx) => {
-				// Same lock order as createSaleCore (sequence lock → sale row → inventory rows).
 				if (newOrderNumber !== undefined) await lockSaleOrderSequence(tx);
 				const lockedSale = await lockSaleForGroups(data.id, tx);
 				if (!lockedSale) throw new SaleUpdateError('Venta no encontrada');
@@ -166,7 +171,6 @@ export async function updateSaleCore(data: UpdateSaleInput, ctx: ActionContext) 
 				if (!freshSale) throw new SaleUpdateError('Venta no encontrada');
 				beforeSale = freshSale;
 
-				// Compute totals & payment protection from the locked row (never stale pre-lock totals).
 				const newDiscount = data.discount ?? freshSale.discount;
 				const newDiscountType = data.discountType ?? freshSale.discountType;
 				const taxRate = data.snapshotTaxRate ?? freshSale.snapshotTaxRate;
@@ -185,11 +189,26 @@ export async function updateSaleCore(data: UpdateSaleInput, ctx: ActionContext) 
 						newSubtotal - computeDiscount(newDiscount, newDiscountType, newSubtotal)
 					);
 				}
-				if (newTotal < freshSale.paidAmountBcvUsd - 0.01) {
-					throw new SaleUpdateError(
-						'La modificación reduce el total por debajo de lo ya cobrado. Por favor cancele esta venta y cree una nueva.'
-					);
-				}
+
+				const nextIsCashea = data.isCashea ?? (data.cashea ? true : freshSale.isCashea);
+				const nextCreatedAt = data.saleDate ?? freshSale.createdAt;
+				const casheaSync = await syncCasheaOrderOnSaleUpdate(
+					{
+						saleId: data.id,
+						previousIsCashea: freshSale.isCashea,
+						nextIsCashea,
+						previousCreatedAt: freshSale.createdAt,
+						nextCreatedAt,
+						previousTotalUsd: freshSale.total,
+						nextTotalUsd: newTotal,
+						paidAmountBcvUsd: freshSale.paidAmountBcvUsd,
+						config: data.cashea,
+						now: nowISO()
+					},
+					tx
+				);
+				casheaAudit = casheaSync.auditAction;
+				const nextCasheaFinanced = casheaSync.casheaFinancedAmountUsd;
 
 				const customerIdAfter = data.customerId ?? freshSale.customerId;
 				const customerChanged = customerIdAfter !== freshSale.customerId;
@@ -231,40 +250,7 @@ export async function updateSaleCore(data: UpdateSaleInput, ctx: ActionContext) 
 
 					// Snapshot for the post-tx audit diff (read before the soft-delete below).
 					beforeItems.push(...oldItems);
-
-					for (const item of oldItems) {
-						if (item.productId) {
-							const [product] = await tx
-								.select({ id: products.id, stock: products.stock })
-								.from(products)
-								.where(eq(products.id, item.productId));
-
-							if (product && product.stock !== null) {
-								await tx
-									.update(products)
-									.set({ stock: product.stock + item.quantity, updatedAt: nowISO() })
-									.where(eq(products.id, item.productId));
-							}
-						}
-
-						if (item.lensCatalogItemId) {
-							const [lens] = await tx
-								.select({
-									id: lensCatalogItems.id,
-									stock: lensCatalogItems.stock,
-									inventoryMode: lensCatalogItems.inventoryMode
-								})
-								.from(lensCatalogItems)
-								.where(eq(lensCatalogItems.id, item.lensCatalogItemId));
-
-							if (lens && lens.inventoryMode === 'STOCK' && lens.stock !== null) {
-								await tx
-									.update(lensCatalogItems)
-									.set({ stock: lens.stock + item.quantity, updatedAt: nowISO() })
-									.where(eq(lensCatalogItems.id, item.lensCatalogItemId));
-							}
-						}
-					}
+					await restoreSaleItemsCachedStock(tx, oldItems, nowISO());
 
 					// ── 3. Soft-delete all existing sale items (cascade handles free_details + child treatments) ──
 					await tx
@@ -331,16 +317,16 @@ export async function updateSaleCore(data: UpdateSaleInput, ctx: ActionContext) 
 						subtotal: newSubtotal,
 						total: newTotal,
 						snapshotTaxRate: taxRate,
+						isCashea: nextIsCashea,
+						casheaFinancedAmountUsd: nextCasheaFinanced,
 						updatedAt: nowISO()
 					};
 
 					if (data.customerId) updateData.customerId = data.customerId;
-					/** saleDate alias → createdAt (modal already composes day + preserved time) */
 					if (data.saleDate) updateData.createdAt = data.saleDate;
 					if (data.notes !== undefined) updateData.notes = data.notes;
 					if (data.discount !== undefined) updateData.discount = data.discount;
 					if (data.discountType !== undefined) updateData.discountType = data.discountType;
-					if (data.isCashea !== undefined) updateData.isCashea = data.isCashea;
 					if (newOrderNumber !== undefined) updateData.orderNumber = newOrderNumber;
 
 					const [updated] = await tx
@@ -385,7 +371,12 @@ export async function updateSaleCore(data: UpdateSaleInput, ctx: ActionContext) 
 				if (data.discount !== undefined) headerUpdate.discount = data.discount;
 				if (data.discountType !== undefined) headerUpdate.discountType = data.discountType;
 				if (data.snapshotTaxRate !== undefined) headerUpdate.snapshotTaxRate = data.snapshotTaxRate;
-				if (data.isCashea !== undefined) headerUpdate.isCashea = data.isCashea;
+				if (data.isCashea !== undefined || data.cashea !== undefined) {
+					headerUpdate.isCashea = nextIsCashea;
+				}
+				if (Math.abs(nextCasheaFinanced - freshSale.casheaFinancedAmountUsd) > 0.001) {
+					headerUpdate.casheaFinancedAmountUsd = nextCasheaFinanced;
+				}
 				if (newOrderNumber !== undefined) headerUpdate.orderNumber = newOrderNumber;
 				if (data.discount !== undefined || data.discountType !== undefined) {
 					headerUpdate.subtotal = newSubtotal;
@@ -418,7 +409,7 @@ export async function updateSaleCore(data: UpdateSaleInput, ctx: ActionContext) 
 				throw err;
 			});
 	} catch (err) {
-		if (err instanceof SaleUpdateError) {
+		if (err instanceof SaleUpdateError || err instanceof CasheaOrderValidationError) {
 			return { success: false as const, error: err.message };
 		}
 		throw err;
@@ -508,6 +499,7 @@ export async function updateSaleCore(data: UpdateSaleInput, ctx: ActionContext) 
 			reason: data.reason
 		});
 	}
+	await logCasheaOrderAudit(casheaAudit, { ...ctx, reason: data.reason });
 
 	return { success: true as const, sale: updatedSale };
 }

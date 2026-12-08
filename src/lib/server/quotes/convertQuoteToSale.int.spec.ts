@@ -141,6 +141,7 @@ describe('convertQuoteToSaleCore', () => {
 		expect(quoteAfter.status).toBe(QuoteStatus.CONVERTED);
 		expect(quoteAfter.conversionSaleId).toBe(result.sale.id);
 		expect(result.sale.isCashea).toBe(true);
+		expect(result.sale.casheaFinancedAmountUsd).toBeGreaterThan(0);
 		expect(items).toHaveLength(1);
 	});
 

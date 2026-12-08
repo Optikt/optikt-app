@@ -7,6 +7,7 @@ import { findSaleById } from '$lib/server/db/queries/sales/reads';
 import { updateSale as updateSaleQuery } from '$lib/server/db/queries/sales/writes';
 import { db } from '$lib/server/db';
 import { SaleStatus, canManageSaleByOwner } from '$lib/shared/enums';
+import { SALE_PAID_EPSILON } from '$lib/shared/saleBalance';
 import { auditService } from '$lib/server/audit';
 import { eq } from 'drizzle-orm';
 import { salePayments } from '$lib/server/db/schema';
@@ -44,13 +45,14 @@ export async function voidSalePaymentCore(data: VoidPaymentInput, ctx: ActionCon
 		}
 
 		const newPaidAmount = await recalcSalePaidAmount(data.saleId, tx);
+		const remainingStoreDebt = sale.total - newPaidAmount - sale.casheaFinancedAmountUsd;
 
-		// If sale was COMPLETED but now underpaid, revert to PENDING and clear completedAt.
-		if (sale.status === SaleStatus.COMPLETED && newPaidAmount < sale.total - 0.01) {
+		// If sale was COMPLETED but now underpaid in store, revert to PENDING and clear completedAt.
+		if (sale.status === SaleStatus.COMPLETED && remainingStoreDebt > SALE_PAID_EPSILON) {
 			await updateSaleQuery(data.saleId, { status: SaleStatus.PENDING, completedAt: null }, tx);
 		}
-		// If sale was READY (fully paid) but now underpaid, reopen to IN_PROGRESS.
-		else if (sale.status === SaleStatus.READY && newPaidAmount < sale.total - 0.01) {
+		// If sale was READY (fully paid) but now underpaid in store, reopen to IN_PROGRESS.
+		else if (sale.status === SaleStatus.READY && remainingStoreDebt > SALE_PAID_EPSILON) {
 			await updateSaleQuery(data.saleId, { status: SaleStatus.IN_PROGRESS }, tx);
 		}
 
@@ -66,7 +68,7 @@ export async function voidSalePaymentCore(data: VoidPaymentInput, ctx: ActionCon
 	}
 	const statusChangedByVoid =
 		(sale.status === SaleStatus.COMPLETED || sale.status === SaleStatus.READY) &&
-		paidAmount < sale.total - 0.01;
+		sale.total - paidAmount - sale.casheaFinancedAmountUsd > SALE_PAID_EPSILON;
 	if (statusChangedByVoid) {
 		const updated = await findSaleById(data.saleId);
 		if (updated) {

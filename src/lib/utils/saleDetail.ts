@@ -275,7 +275,8 @@ const MONEY_FIELDS = new Set([
 	'total',
 	'refundAmount',
 	'amount',
-	'amountBcvUsd'
+	'amountBcvUsd',
+	'casheaFinancedAmountUsd'
 ]);
 /**
  * Fields already rendered in the new-style DATOS/TOTALES sections (from

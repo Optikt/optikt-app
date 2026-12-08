@@ -19,6 +19,13 @@ import { auditService } from '$lib/server/audit';
 import { toISODate, nowUTC, nowISO } from '$lib/dates';
 import { getExchangeRateValue } from '$lib/server/exchangeRates/service';
 import { insertSaleItem } from '$lib/server/sales/saleItemInsert';
+import {
+	CasheaOrderValidationError,
+	logCasheaOrderAudit,
+	persistCasheaOrderOnCreate,
+	prepareCasheaOrderForCreate,
+	type CasheaOrderAuditAction
+} from '$lib/server/cashea/ordersCore';
 import type { ConvertQuoteInput } from '$lib/schemas/quotes';
 import type { ActionContext } from '$lib/server/actionContext';
 
@@ -73,6 +80,7 @@ export async function convertQuoteToSaleCore(data: ConvertQuoteInput, ctx: Actio
 	let createdPrescription: Prescription | null = null;
 	let beforeQuote: Quote = quote;
 	let finalQuote: Quote | null = null;
+	let casheaAudit: CasheaOrderAuditAction = { kind: 'none' };
 
 	try {
 		await db.transaction(async (tx) => {
@@ -149,6 +157,17 @@ export async function convertQuoteToSaleCore(data: ConvertQuoteInput, ctx: Actio
 			}
 
 			const now = nowISO();
+			const effectiveIsCashea = Boolean(data.cashea) || (data.isCashea ?? freshQuote.isCashea);
+			const preparedCashea = effectiveIsCashea
+				? await prepareCasheaOrderForCreate(
+						{
+							orderDateOrTimestamp: now,
+							orderTotalUsd: totals.total,
+							config: data.cashea
+						},
+						tx
+					)
+				: null;
 
 			sale = await createSale(
 				{
@@ -163,11 +182,18 @@ export async function convertQuoteToSaleCore(data: ConvertQuoteInput, ctx: Actio
 					snapshotBcvRate,
 					total: totals.total,
 					paidAmountBcvUsd: 0,
-					isCashea: data.isCashea ?? freshQuote.isCashea,
+					isCashea: effectiveIsCashea,
+					casheaFinancedAmountUsd: preparedCashea?.financedAmountUsd ?? 0,
 					notes: freshQuote.notes ?? null
 				},
 				tx
 			);
+
+			if (preparedCashea) {
+				const createdOrder = await persistCasheaOrderOnCreate(sale.id, preparedCashea, tx);
+				const { tranches: _t, ...orderRow } = createdOrder;
+				casheaAudit = { kind: 'created', after: orderRow };
+			}
 
 			for (const item of orderedItems) {
 				const newId = idMap.get(item.id)!;
@@ -221,7 +247,7 @@ export async function convertQuoteToSaleCore(data: ConvertQuoteInput, ctx: Actio
 			}
 		});
 	} catch (error) {
-		if (error instanceof ConversionError) {
+		if (error instanceof ConversionError || error instanceof CasheaOrderValidationError) {
 			return { success: false as const, error: error.message };
 		}
 		throw error;
@@ -242,6 +268,7 @@ export async function convertQuoteToSaleCore(data: ConvertQuoteInput, ctx: Actio
 	await auditService.logCreate('sale', sale, ctx, {
 		excludeFields: ['createdAt', 'updatedAt', 'deletedAt']
 	});
+	await logCasheaOrderAudit(casheaAudit, ctx);
 
 	if (finalQuote) {
 		await auditService.logUpdate('quote', data.id, beforeQuote, finalQuote, ctx, {

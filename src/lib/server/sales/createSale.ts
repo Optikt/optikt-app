@@ -22,6 +22,13 @@ import { DEFAULT_TAX_RATE } from '$lib/shared/tax';
 import { insertSaleItem } from '$lib/server/sales/saleItemInsert';
 import { computeDocumentTotals } from '$lib/server/documentTotals';
 import { createInlineCustomer, resolveCustomerReference } from '$lib/server/customerReference';
+import {
+	CasheaOrderValidationError,
+	logCasheaOrderAudit,
+	persistCasheaOrderOnCreate,
+	prepareCasheaOrderForCreate,
+	type CasheaOrderAuditAction
+} from '$lib/server/cashea/ordersCore';
 import type { CreateSaleInput } from '$lib/schemas/sales';
 import type { ActionContext } from '$lib/server/actionContext';
 
@@ -91,98 +98,124 @@ export async function createSaleCore(data: CreateSaleInput, ctx: ActionContext) 
 	// Freeze the live USD BCV rate for future tickera reprints (null when API down — print falls back to live)
 	const liveBcvRate = await getExchangeRateValue('USD');
 	const snapshotBcvRate = liveBcvRate !== null && liveBcvRate > 0 ? liveBcvRate : null;
+	const createdAt = composeBusinessTimestamp(data.saleDate);
+	const effectiveIsCashea = Boolean(data.cashea) || Boolean(data.isCashea);
 
 	// All writes in a single transaction
-	const { sale, newCustomer, prescription } = await db.transaction(async (tx) => {
-		// Manual number: sequence lock first (same order as updateSaleCore: sequence
-		// → inventory rows), bump only after the last write (see end of the tx).
-		if (data.orderNumber !== undefined) await lockSaleOrderSequence(tx);
-		const now = nowISO();
-		let customerId: string;
-		let createdCustomer: Customer | null = null;
-		let createdPrescription: Prescription | null = null;
+	let txResult: {
+		sale: Awaited<ReturnType<typeof insertSale>>;
+		newCustomer: Customer | null;
+		prescription: Prescription | null;
+		casheaAudit: CasheaOrderAuditAction;
+	};
+	try {
+		txResult = await db.transaction(async (tx) => {
+			if (data.orderNumber !== undefined) await lockSaleOrderSequence(tx);
+			const now = nowISO();
+			let customerId: string;
+			let createdCustomer: Customer | null = null;
+			let createdPrescription: Prescription | null = null;
 
-		if (existingCustomerId) {
-			customerId = existingCustomerId;
-		} else {
-			createdCustomer = await createInlineCustomer(data.newCustomer!, tx);
-			customerId = createdCustomer.id;
-		}
+			if (existingCustomerId) {
+				customerId = existingCustomerId;
+			} else {
+				createdCustomer = await createInlineCustomer(data.newCustomer!, tx);
+				customerId = createdCustomer.id;
+			}
 
-		// Create the sale header. Order number: DB sequence by default; an ADMIN
-		// manual number (backfill / skip ahead) is kept as-is and, when it is ahead
-		// of the sequence, bumps it so the next automatic sale is N+1. Duplicates
-		// throw "El número de orden #N ya existe" (see queries/sales/writes.ts).
-		const newSale = await insertSale(
-			{
-				...(data.orderNumber !== undefined && { orderNumber: data.orderNumber }),
-				customerId,
-				sellerId: ctx.userId!,
-				/** saleDate alias → createdAt (single date truth): form day + submit time, Caracas */
-				createdAt: composeBusinessTimestamp(data.saleDate),
-				status: SaleStatus.PENDING,
-				subtotal,
-				discount: data.discount,
-				discountType: data.discountType,
-				snapshotTaxRate: data.snapshotTaxRate,
-				/** Frozen USD BCV rate for tickera reprints */
-				snapshotBcvRate,
-				total,
-				paidAmountBcvUsd: 0,
-				isCashea: data.isCashea ?? false,
-				notes: data.notes ?? null
-			},
-			tx,
-			{ deferSequenceBump: true }
-		);
+			const preparedCashea = effectiveIsCashea
+				? await prepareCasheaOrderForCreate(
+						{
+							orderDateOrTimestamp: createdAt,
+							orderTotalUsd: total,
+							config: data.cashea
+						},
+						tx
+					)
+				: null;
 
-		// Create sale items + handle stock via FIFO lot consumption (parents before child treatments)
-		const indexedItems = data.items.map((item, index) => ({ item, saleItemId: itemIds[index] }));
-		const orderedItems = [
-			...indexedItems.filter((entry) => !entry.item.parentSaleItemId),
-			...indexedItems.filter((entry) => !!entry.item.parentSaleItemId)
-		];
-		for (const { item, saleItemId } of orderedItems) {
-			// Each lens keeps its own link; only the primary lens is re-linked
-			// below to the customer's new current prescription.
-			const prescriptionId =
-				item.itemType === SaleItemType.LENS_PAIR ? (item.prescriptionId ?? null) : null;
-			await insertSaleItem(tx, {
-				id: saleItemId,
-				saleId: newSale.id,
-				item,
-				parentSaleItemId: item.parentSaleItemId ?? null,
-				prescriptionId,
-				userId: ctx.userId!,
-				now
-			});
-		}
-
-		if (groups.length > 0) {
-			await replaceSaleItemGroups(newSale.id, groups, tx);
-		}
-
-		// Only the primary lens stamps the customer's current Rx. Without a
-		// primary (multi-person sale, or "Ninguna") nothing is created/overwritten.
-		let saleRow = newSale;
-		if (primaryLensItemId) {
-			await setSalePrimaryLens(newSale.id, primaryLensItemId, tx);
-			saleRow = { ...newSale, primaryLensItemId };
-			if (data.prescription) {
-				createdPrescription = await applyPrimaryPrescription(tx, {
+			const newSale = await insertSale(
+				{
+					...(data.orderNumber !== undefined && { orderNumber: data.orderNumber }),
 					customerId,
-					saleItemId: primaryLensItemId,
-					fields: data.prescription
+					sellerId: ctx.userId!,
+					createdAt,
+					status: SaleStatus.PENDING,
+					subtotal,
+					discount: data.discount,
+					discountType: data.discountType,
+					snapshotTaxRate: data.snapshotTaxRate,
+					snapshotBcvRate,
+					total,
+					paidAmountBcvUsd: 0,
+					isCashea: effectiveIsCashea,
+					casheaFinancedAmountUsd: preparedCashea?.financedAmountUsd ?? 0,
+					notes: data.notes ?? null
+				},
+				tx,
+				{ deferSequenceBump: true }
+			);
+
+			let casheaAudit: CasheaOrderAuditAction = { kind: 'none' };
+			if (preparedCashea) {
+				const createdOrder = await persistCasheaOrderOnCreate(newSale.id, preparedCashea, tx);
+				const { tranches: _t, ...orderRow } = createdOrder;
+				casheaAudit = { kind: 'created', after: orderRow };
+			}
+
+			const indexedItems = data.items.map((item, index) => ({ item, saleItemId: itemIds[index] }));
+			const orderedItems = [
+				...indexedItems.filter((entry) => !entry.item.parentSaleItemId),
+				...indexedItems.filter((entry) => !!entry.item.parentSaleItemId)
+			];
+			for (const { item, saleItemId } of orderedItems) {
+				const prescriptionId =
+					item.itemType === SaleItemType.LENS_PAIR ? (item.prescriptionId ?? null) : null;
+				await insertSaleItem(tx, {
+					id: saleItemId,
+					saleId: newSale.id,
+					item,
+					parentSaleItemId: item.parentSaleItemId ?? null,
+					prescriptionId,
+					userId: ctx.userId!,
+					now
 				});
 			}
+
+			if (groups.length > 0) {
+				await replaceSaleItemGroups(newSale.id, groups, tx);
+			}
+
+			let saleRow = newSale;
+			if (primaryLensItemId) {
+				await setSalePrimaryLens(newSale.id, primaryLensItemId, tx);
+				saleRow = { ...newSale, primaryLensItemId };
+				if (data.prescription) {
+					createdPrescription = await applyPrimaryPrescription(tx, {
+						customerId,
+						saleItemId: primaryLensItemId,
+						fields: data.prescription
+					});
+				}
+			}
+
+			if (data.orderNumber !== undefined) await bumpSaleOrderSequence(data.orderNumber, tx);
+
+			return {
+				sale: saleRow,
+				newCustomer: createdCustomer,
+				prescription: createdPrescription,
+				casheaAudit
+			};
+		});
+	} catch (error) {
+		if (error instanceof CasheaOrderValidationError) {
+			return { success: false as const, error: error.message };
 		}
+		throw error;
+	}
 
-		// Bump after every write: a failure above (e.g. stock) rolls back without
-		// having moved the non-transactional sequence.
-		if (data.orderNumber !== undefined) await bumpSaleOrderSequence(data.orderNumber, tx);
-
-		return { sale: saleRow, newCustomer: createdCustomer, prescription: createdPrescription };
-	});
+	const { sale, newCustomer, prescription, casheaAudit } = txResult;
 
 	// Audit logs (best-effort, after transaction succeeds)
 	if (newCustomer) {
@@ -200,6 +233,7 @@ export async function createSaleCore(data: CreateSaleInput, ctx: ActionContext) 
 	await auditService.logCreate('sale', sale, ctx, {
 		excludeFields: ['createdAt', 'updatedAt', 'deletedAt']
 	});
+	await logCasheaOrderAudit(casheaAudit, ctx);
 
 	return { success: true as const, sale };
 }

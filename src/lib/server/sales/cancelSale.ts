@@ -2,13 +2,15 @@ import { findSaleById } from '$lib/server/db/queries/sales/reads';
 import { lockSaleForGroups } from '$lib/server/db/queries/sales/itemGroups';
 import { updateSale as updateSaleQuery } from '$lib/server/db/queries/sales/writes';
 import { db } from '$lib/server/db';
-import { saleItems, products, lensCatalogItems } from '$lib/server/db/schema';
+import { saleItems } from '$lib/server/db/schema';
 import { eq, and, isNull } from 'drizzle-orm';
 import { SaleStatus, RefundStatus, canManageSaleByOwner } from '$lib/shared/enums';
 import { auditService } from '$lib/server/audit';
 import { revertSaleInventory } from '$lib/server/sales/revertSaleInventory';
+import { restoreSaleItemsCachedStock } from '$lib/server/sales/restoreSaleStock';
 import { createExpense } from '$lib/server/db/queries/cash/expenses';
 import { getExchangeRateValue } from '$lib/server/exchangeRates/service';
+import { cancelCasheaOrderOnSaleCancel } from '$lib/server/cashea/ordersCore';
 import { nowISO, toISODate, nowUTC } from '$lib/dates';
 import type { CancelSaleInput } from '$lib/schemas/sales';
 import type { ActionContext } from '$lib/server/actionContext';
@@ -33,6 +35,7 @@ export async function cancelSaleCore(data: CancelSaleInput, ctx: ActionContext) 
 		data.refundStatus === RefundStatus.REFUNDED ? await getExchangeRateValue('USD') : null;
 
 	let beforeSale = existing;
+	let cancelledCashea: Awaited<ReturnType<typeof cancelCasheaOrderOnSaleCancel>> = null;
 	try {
 		await db.transaction(async (tx) => {
 			// Lock the sale row first so cancelSale matches updateSale/saveSaleItemGroups
@@ -59,48 +62,23 @@ export async function cancelSaleCore(data: CancelSaleInput, ctx: ActionContext) 
 			await revertSaleInventory(tx, data.id, ctx.userId!, { origin: 'cancel' });
 
 			// Restore cached stock for product and lens items
-			for (const item of items) {
-				if (item.productId) {
-					const [product] = await tx
-						.select({ id: products.id, stock: products.stock })
-						.from(products)
-						.where(eq(products.id, item.productId));
-
-					if (product && product.stock !== null) {
-						await tx
-							.update(products)
-							.set({ stock: product.stock + item.quantity, updatedAt: now })
-							.where(eq(products.id, item.productId));
-					}
-				}
-
-				if (item.lensCatalogItemId) {
-					const [lens] = await tx
-						.select({
-							id: lensCatalogItems.id,
-							stock: lensCatalogItems.stock,
-							inventoryMode: lensCatalogItems.inventoryMode
-						})
-						.from(lensCatalogItems)
-						.where(eq(lensCatalogItems.id, item.lensCatalogItemId));
-
-					if (lens && lens.inventoryMode === 'STOCK' && lens.stock !== null) {
-						await tx
-							.update(lensCatalogItems)
-							.set({ stock: lens.stock + item.quantity, updatedAt: now })
-							.where(eq(lensCatalogItems.id, item.lensCatalogItemId));
-					}
-				}
-			}
+			await restoreSaleItemsCachedStock(tx, items, now);
 
 			// Update sale status, cancellation info, and refund disposition (from locked row)
 			const hasPriorPayments = beforeSale.paidAmountBcvUsd > 0;
 			const refundStatus = hasPriorPayments ? data.refundStatus : RefundStatus.NO_PAYMENT;
 
+			cancelledCashea = await cancelCasheaOrderOnSaleCancel(
+				data.id,
+				{ cancelledById: ctx.userId!, cancellationNotes: data.reason, now },
+				tx
+			);
+
 			await updateSaleQuery(
 				data.id,
 				{
 					status: SaleStatus.CANCELLED,
+					casheaFinancedAmountUsd: 0,
 					cancellationReason: data.reason,
 					cancelledAt: now,
 					cancelledById: ctx.userId!,
@@ -154,6 +132,16 @@ export async function cancelSaleCore(data: CancelSaleInput, ctx: ActionContext) 
 		await auditService.logUpdate('sale', data.id, beforeSale, updated, ctx, {
 			excludeFields: ['createdAt', 'updatedAt', 'deletedAt']
 		});
+	}
+	if (cancelledCashea) {
+		await auditService.logUpdate(
+			'cashea_order',
+			cancelledCashea.after.id,
+			cancelledCashea.before,
+			cancelledCashea.after,
+			ctx,
+			{ excludeFields: ['createdAt', 'updatedAt'] }
+		);
 	}
 
 	return { success: true };
