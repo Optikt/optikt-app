@@ -334,6 +334,20 @@ describe('ConvertQuoteSchema', () => {
 		expect(result.success).toBe(true);
 	});
 
+	it('accepts explicit cashea financing config alongside isCashea', () => {
+		const result = ConvertQuoteSchema.safeParse({
+			id: crypto.randomUUID(),
+			isCashea: true,
+			cashea: {
+				planId: crypto.randomUUID(),
+				installmentsCount: 6,
+				initialAmountUsd: 40,
+				casheaReference: 'CSH-100'
+			}
+		});
+		expect(result.success).toBe(true);
+	});
+
 	it('rejects customerId + newCustomer juntos', () => {
 		const result = ConvertQuoteSchema.safeParse({
 			id: crypto.randomUUID(),

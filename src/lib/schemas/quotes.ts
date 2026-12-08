@@ -3,6 +3,7 @@
  * Zod schemas for validation in remote functions
  */
 import { z } from 'zod';
+import { SaleCasheaConfigSchema } from './cashea';
 import { EntityIdSchema } from './common/identity';
 import { CoercedNumber, CoercedInteger } from './common/numbers';
 import {
@@ -184,6 +185,7 @@ export const ConvertQuoteSchema = z
 		newCustomer: InlineCustomerSchema.optional(),
 		/** undefined → usa `quote.isCashea` (lo marcado en el presupuesto). */
 		isCashea: z.boolean().optional(),
+		cashea: SaleCasheaConfigSchema.optional(),
 		/**
 		 * Quote LENS_PAIR line whose Rx becomes the customer's current prescription.
 		 * null = "Ninguna" (no prescription created); undefined = default rule

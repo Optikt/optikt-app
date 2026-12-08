@@ -32,6 +32,7 @@ import {
 	NpPatchSchema
 } from '$lib/schemas/prescriptions';
 import { PrescriptionFieldsSchema } from '$lib/schemas/prescriptions';
+import { SaleCasheaConfigSchema, UpdateSaleCasheaConfigSchema } from './cashea';
 import { DEFAULT_TAX_RATE } from '$lib/shared/tax';
 import { ItemGroupsSchema, refineItemGroups } from './salesItemGroups';
 
@@ -232,6 +233,7 @@ export const CreateSaleSchema = z
 		discountType: z.enum(ALL_DISCOUNT_TYPES).default(DiscountType.FIXED),
 		notes: z.string().optional(),
 		isCashea: z.boolean().optional(),
+		cashea: SaleCasheaConfigSchema.optional(),
 		prescription: PrescriptionFieldsSchema.optional(),
 		snapshotTaxRate: CoercedNumber.min(0).default(DEFAULT_TAX_RATE),
 		items: z.array(SaleItemSchema).min(1, 'La venta debe tener al menos un producto'),
@@ -434,16 +436,13 @@ export const UpdateSaleSchema = z
 		saleDate: z.union([z.iso.datetime({ offset: true }), z.iso.date()]).optional(),
 		notes: z.string().optional(),
 		isCashea: z.boolean().optional(),
-		/** Optional: reassign the order number (admin only, no UI yet). */
+		cashea: UpdateSaleCasheaConfigSchema.optional(),
 		orderNumber: z.number().int().min(1, 'Número de orden inválido').optional(),
 		discount: CoercedNumber.min(0).optional(),
 		discountType: z.enum(ALL_DISCOUNT_TYPES).optional(),
 		snapshotTaxRate: CoercedNumber.min(0).optional(),
-		/** Full replacement of sale items (if provided) */
 		items: z.array(SaleItemSchema).optional(),
-		/** Prescription measures (DP / nasal) patch for the sale's lens prescription.
-		 *  Accepts explicit nulls so the editor can clear a measure; sending the
-		 *  field absent means «don't touch». */
+		/** DP / nasal measures patch; absent means «don't touch». */
 		prescription: z
 			.object({
 				dp: DpPatchSchema,
@@ -451,12 +450,8 @@ export const UpdateSaleSchema = z
 				npLeft: NpPatchSchema
 			})
 			.optional(),
-		/**
-		 * Per-person grouping (client item ids, same as `items[].id`). Absent = keep the
-		 * current groups (remapped onto the replaced items); [] = remove all groups.
-		 */
+		/** Per-person grouping (client item ids). Absent = keep; [] = remove all. */
 		groups: ItemGroupsSchema.optional(),
-		/** Primary lens (client id). Absent = keep; null = unmark (deletes no prescription). */
 		primaryLensItemId: z.uuid().nullable().optional()
 	})
 	.superRefine(refineItemGroups);

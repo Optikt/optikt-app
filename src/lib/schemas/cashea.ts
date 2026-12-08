@@ -115,8 +115,19 @@ export const ToggleCasheaPlanActiveSchema = z.object({
 	isActive: z.boolean()
 });
 
+export const SaleCasheaConfigSchema = z.object({
+	planId: z.uuid('Seleccione un plan de Cashea'),
+	installmentsCount: InstallmentSchema,
+	initialAmountUsd: z.number().min(0, 'La inicial no puede ser negativa'),
+	casheaReference: z.string().trim().max(100, 'Máximo 100 caracteres').optional()
+});
+
+export const UpdateSaleCasheaConfigSchema = SaleCasheaConfigSchema.partial();
+
 export type CreateCasheaPlanInput = z.infer<typeof CreateCasheaPlanSchema>;
 export type UpdateCasheaPlanInput = z.infer<typeof UpdateCasheaPlanSchema>;
 export type ListCasheaPlansInput = z.infer<typeof ListCasheaPlansSchema>;
 export type CasheaPlanIdInput = z.infer<typeof CasheaPlanIdSchema>;
 export type ToggleCasheaPlanActiveInput = z.infer<typeof ToggleCasheaPlanActiveSchema>;
+export type SaleCasheaConfigInput = z.infer<typeof SaleCasheaConfigSchema>;
+export type UpdateSaleCasheaConfigInput = z.infer<typeof UpdateSaleCasheaConfigSchema>;

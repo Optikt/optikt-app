@@ -914,4 +914,24 @@ describe('SaveSaleItemGroupsSchema', () => {
 			}).success
 		).toBe(false);
 	});
+
+	it('accepts optional cashea financing config on CreateSaleSchema and UpdateSaleSchema', () => {
+		const planId = crypto.randomUUID();
+		const created = CreateSaleSchema.safeParse({
+			customerId: crypto.randomUUID(),
+			saleDate: '2026-12-07',
+			isCashea: true,
+			cashea: { planId, installmentsCount: 6, initialAmountUsd: 40, casheaReference: 'CSH-1' },
+			items: [makeProductItem()]
+		});
+		expect(created.success).toBe(true);
+
+		const updated = UpdateSaleSchema.safeParse({
+			id: crypto.randomUUID(),
+			reason: 'Ajustar inicial',
+			isCashea: true,
+			cashea: { initialAmountUsd: 35 }
+		});
+		expect(updated.success).toBe(true);
+	});
 });

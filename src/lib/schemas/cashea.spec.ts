@@ -3,7 +3,8 @@ import {
 	CreateCasheaPlanSchema,
 	UpdateCasheaPlanSchema,
 	ListCasheaPlansSchema,
-	ToggleCasheaPlanActiveSchema
+	ToggleCasheaPlanActiveSchema,
+	SaleCasheaConfigSchema
 } from './cashea';
 
 describe('CreateCasheaPlanSchema', () => {
@@ -107,5 +108,43 @@ describe('ListCasheaPlansSchema & ToggleCasheaPlanActiveSchema', () => {
 			id,
 			isActive: false
 		});
+	});
+});
+
+describe('SaleCasheaConfigSchema', () => {
+	const planId = crypto.randomUUID();
+
+	it('accepts valid 3, 6, or 9 installments and trims casheaReference', () => {
+		const parsed = SaleCasheaConfigSchema.parse({
+			planId,
+			installmentsCount: 6,
+			initialAmountUsd: 40,
+			casheaReference: '  CSH-9981  '
+		});
+		expect(parsed).toEqual({
+			planId,
+			installmentsCount: 6,
+			initialAmountUsd: 40,
+			casheaReference: 'CSH-9981'
+		});
+	});
+
+	it('rejects unsupported installments, negative initial, or overly long reference', () => {
+		expect(
+			SaleCasheaConfigSchema.safeParse({ planId, installmentsCount: 4, initialAmountUsd: 20 })
+				.success
+		).toBe(false);
+		expect(
+			SaleCasheaConfigSchema.safeParse({ planId, installmentsCount: 3, initialAmountUsd: -1 })
+				.success
+		).toBe(false);
+		expect(
+			SaleCasheaConfigSchema.safeParse({
+				planId,
+				installmentsCount: 3,
+				initialAmountUsd: 0,
+				casheaReference: 'x'.repeat(101)
+			}).success
+		).toBe(false);
 	});
 });
