@@ -5,5 +5,6 @@ export interface ConvertedSaleInfo {
 	status: string;
 	total: number;
 	paidAmountBcvUsd: number;
+	casheaFinancedAmountUsd?: number;
 	createdAt: string;
 }

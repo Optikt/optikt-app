@@ -45,7 +45,7 @@ const ORDER_COLUMNS: Partial<Record<SaleOrderBy, AnyColumn>> = {
  */
 function saleOrderExpression(orderBy: SaleOrderBy): SQL | AnyColumn {
 	if (orderBy === 'balance') {
-		return sql<number>`(CASE WHEN ${sales.status} = 'CANCELLED' THEN -1 ELSE GREATEST(${sales.total} - ${sales.paidAmountBcvUsd}, 0) END)`;
+		return sql<number>`(CASE WHEN ${sales.status} = 'CANCELLED' THEN -1 ELSE GREATEST(${sales.total} - ${sales.paidAmountBcvUsd} - ${sales.casheaFinancedAmountUsd}, 0) END)`;
 	}
 	return ORDER_COLUMNS[orderBy] ?? sales.orderNumber;
 }
@@ -215,11 +215,11 @@ export async function getSalesStats(monthStartIso: string): Promise<SalesStats> 
 			cancelled: sql<number>`count(*) filter (where ${sales.status} = 'CANCELLED')`.mapWith(Number),
 			ready: sql<number>`count(*) filter (where ${sales.status} = 'READY')`.mapWith(Number),
 			receivableCount:
-				sql<number>`count(*) filter (where ${sales.status} != 'CANCELLED' and (${sales.total} - ${sales.paidAmountBcvUsd}) > ${SALE_PAID_EPSILON})`.mapWith(
+				sql<number>`count(*) filter (where ${sales.status} != 'CANCELLED' and (${sales.total} - ${sales.paidAmountBcvUsd} - ${sales.casheaFinancedAmountUsd}) > ${SALE_PAID_EPSILON})`.mapWith(
 					Number
 				),
 			receivableAmount:
-				sql<number>`coalesce(sum(${sales.total} - ${sales.paidAmountBcvUsd}) filter (where ${sales.status} != 'CANCELLED' and (${sales.total} - ${sales.paidAmountBcvUsd}) > ${SALE_PAID_EPSILON}), 0)`.mapWith(
+				sql<number>`coalesce(sum(${sales.total} - ${sales.paidAmountBcvUsd} - ${sales.casheaFinancedAmountUsd}) filter (where ${sales.status} != 'CANCELLED' and (${sales.total} - ${sales.paidAmountBcvUsd} - ${sales.casheaFinancedAmountUsd}) > ${SALE_PAID_EPSILON}), 0)`.mapWith(
 					Number
 				)
 		})
@@ -274,7 +274,7 @@ export async function sumSalesForSelection(
 			count: count(),
 			totalUsd: sql<number>`coalesce(sum(${sales.total}), 0)`.mapWith(Number),
 			balanceUsd:
-				sql<number>`coalesce(sum(greatest(${sales.total} - ${sales.paidAmountBcvUsd}, 0)), 0)`.mapWith(
+				sql<number>`coalesce(sum(greatest(${sales.total} - ${sales.paidAmountBcvUsd} - ${sales.casheaFinancedAmountUsd}, 0)), 0)`.mapWith(
 					Number
 				)
 		})
@@ -406,6 +406,7 @@ export async function findConvertedSaleSummaryById(id: string) {
 			status: sales.status,
 			total: sales.total,
 			paidAmountBcvUsd: sales.paidAmountBcvUsd,
+			casheaFinancedAmountUsd: sales.casheaFinancedAmountUsd,
 			createdAt: sales.createdAt
 		})
 		.from(sales)

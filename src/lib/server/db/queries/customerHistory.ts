@@ -45,6 +45,7 @@ export interface HistorySale {
 	discountType: string;
 	total: number;
 	paidAmountBcvUsd: number;
+	casheaFinancedAmountUsd: number;
 	notes: string | null;
 	seller: { id: string; fullName: string } | null;
 	items: HistorySaleItem[];
@@ -219,6 +220,7 @@ export async function getCustomerHistory(customerId: string): Promise<CustomerHi
 		discountType: r.sale.discountType,
 		total: r.sale.total,
 		paidAmountBcvUsd: r.sale.paidAmountBcvUsd,
+		casheaFinancedAmountUsd: r.sale.casheaFinancedAmountUsd,
 		notes: r.sale.notes,
 		seller: r.seller?.id ? r.seller : null,
 		items: itemsBySale.get(r.sale.id) ?? [],

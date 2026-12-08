@@ -85,18 +85,23 @@ export async function getDashboardStats(): Promise<DashboardStats> {
 			.where(and(isNull(quotes.deletedAt), eq(quotes.status, 'DRAFT')))
 			.then(([r]) => r.value),
 
-		// Pending payments (non-cancelled sales with outstanding balance > 0.01)
+		// Pending payments (non-cancelled sales with outstanding customer store balance > 0.01)
 		db
 			.select({
 				count: count(),
-				amount: sum(sql<number>`${sales.total} - ${sales.paidAmountBcvUsd}`)
+				amount: sum(
+					sql<number>`${sales.total} - ${sales.paidAmountBcvUsd} - ${sales.casheaFinancedAmountUsd}`
+				)
 			})
 			.from(sales)
 			.where(
 				and(
 					isNull(sales.deletedAt),
 					sql`${sales.status} != 'CANCELLED'`,
-					gt(sql<number>`${sales.total} - ${sales.paidAmountBcvUsd}`, SALE_PAID_EPSILON)
+					gt(
+						sql<number>`${sales.total} - ${sales.paidAmountBcvUsd} - ${sales.casheaFinancedAmountUsd}`,
+						SALE_PAID_EPSILON
+					)
 				)
 			)
 			.then(([r]) => ({ count: r.count, amount: Number(r.amount ?? 0) })),

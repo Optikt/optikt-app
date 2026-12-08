@@ -129,12 +129,11 @@
 		syncFromData();
 
 		if (row) {
-			if (newPaidAmount >= row.totalAmount - 0.01) {
+			const remaining = Math.max(0, row.totalAmount - newPaidAmount - row.casheaFinancedAmountUsd);
+			if (remaining <= 0.01) {
 				toast.success('Venta completada. Saldo saldado.');
 			} else {
-				toast.success(
-					`Pago registrado. Saldo pendiente: ${formatPrice(Math.max(0, row.totalAmount - newPaidAmount))}`
-				);
+				toast.success(`Pago registrado. Saldo pendiente: ${formatPrice(remaining)}`);
 			}
 		}
 	}

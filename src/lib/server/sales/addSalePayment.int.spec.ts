@@ -79,4 +79,32 @@ describe('addSalePaymentCore', () => {
 
 		expect(result).toEqual({ success: false, error: 'Venta no encontrada' });
 	});
+
+	it('forces isCasheaPayment to false and rejects store overpayment on Cashea sales', async () => {
+		const seller = await createUser();
+		const sale = await createSale({
+			sellerId: seller.id,
+			total: 100,
+			isCashea: true,
+			casheaFinancedAmountUsd: 60
+		});
+
+		// Exceeding the $40 initial owed in store is rejected
+		const over = await addSalePaymentCore(
+			{ ...payment(sale.id), amount: 50, usdBcvAmount: 50, isCasheaPayment: true },
+			ctx(seller.id)
+		);
+		expect(over.success).toBe(false);
+		if (!over.success) expect(over.error).toContain('El resto lo paga Cashea');
+
+		// Paying the exact $40 initial succeeds and persists isCasheaPayment = false
+		const ok = await addSalePaymentCore(
+			{ ...payment(sale.id), amount: 1600, usdBcvAmount: 40, isCasheaPayment: true },
+			ctx(seller.id)
+		);
+		expect(ok.success).toBe(true);
+		if (!ok.success) throw new Error('expected success');
+		expect(ok.payment.isCasheaPayment).toBe(false);
+		expect(ok.paidAmount).toBe(40);
+	});
 });

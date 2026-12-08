@@ -1,10 +1,11 @@
 <script lang="ts">
 	import { Ban, Check } from '@lucide/svelte';
 	import TriggerTooltip from '$lib/components/ui/TriggerTooltip.svelte';
-	import { formatPrice } from '$lib/utils';
+	import { formatPrice } from '$lib/utils/format';
 	import {
 		isSaleCancelled,
 		saleBalance,
+		saleCustomerTarget,
 		saleIsPaid,
 		salePaymentPercent
 	} from '$lib/shared/saleBalance';
@@ -22,6 +23,13 @@
 	const paid = $derived(saleIsPaid(sale));
 	const percent = $derived(salePaymentPercent(sale));
 	const balance = $derived(saleBalance(sale));
+	const customerTarget = $derived(saleCustomerTarget(sale));
+	const hasCasheaFinanced = $derived((sale.casheaFinancedAmountUsd ?? 0) > 0);
+	const balanceTooltip = $derived(
+		hasCasheaFinanced
+			? `Tienda ${formatPrice(sale.paidAmountBcvUsd)} · Cashea ${formatPrice(sale.casheaFinancedAmountUsd)} de ${formatPrice(sale.total)}`
+			: `Cobrado ${formatPrice(sale.paidAmountBcvUsd)} de ${formatPrice(sale.total)}`
+	);
 	const barClass = $derived(card ? 'h-1.5' : 'h-[5px]');
 </script>
 
@@ -56,9 +64,7 @@
 			</div>
 		{:else}
 			<div class="mt-0.5 flex items-baseline justify-between gap-2">
-				<TriggerTooltip
-					text="Cobrado {formatPrice(sale.paidAmountBcvUsd)} de {formatPrice(sale.total)}"
-				>
+				<TriggerTooltip text={balanceTooltip}>
 					{#snippet trigger({ props })}
 						<span
 							{...props}
@@ -69,7 +75,9 @@
 					{/snippet}
 				</TriggerTooltip>
 				<span class="text-[12px] text-on-surface-variant tabular-nums">
-					de {formatPrice(sale.total)}
+					de {formatPrice(hasCasheaFinanced ? customerTarget : sale.total)}{hasCasheaFinanced
+						? ' inicial'
+						: ''}
 				</span>
 			</div>
 			<div class="mt-1.5 {barClass} w-full overflow-hidden rounded-[3px] bg-surface-container-high">
@@ -114,9 +122,7 @@
 				{formatPrice(sale.total)}
 			</div>
 		{:else}
-			<TriggerTooltip
-				text="Cobrado {formatPrice(sale.paidAmountBcvUsd)} de {formatPrice(sale.total)}"
-			>
+			<TriggerTooltip text={balanceTooltip}>
 				{#snippet trigger({ props })}
 					<div
 						{...props}

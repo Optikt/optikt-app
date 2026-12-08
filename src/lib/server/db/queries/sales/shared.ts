@@ -109,7 +109,7 @@ export function buildSaleConditions(opts: SaleFilterOptions): SQL | undefined {
 
 	if (opts.balanceOnly) {
 		conditions.push(
-			sql`${sales.status} != 'CANCELLED' AND (${sales.total} - ${sales.paidAmountBcvUsd}) > ${SALE_PAID_EPSILON}`
+			sql`${sales.status} != 'CANCELLED' AND (${sales.total} - ${sales.paidAmountBcvUsd} - ${sales.casheaFinancedAmountUsd}) > ${SALE_PAID_EPSILON}`
 		);
 	}
 

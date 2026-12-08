@@ -1,8 +1,7 @@
 <script lang="ts">
-	import { PAYMENT_METHOD_LABELS, PaymentMethod, isBsPaymentMethod } from '$lib/shared/enums';
+	import { PAYMENT_METHOD_LABELS, PaymentMethod } from '$lib/shared/enums';
 	import { PaymentAmountCard, PaymentPreviewCard } from '$lib/components/payments';
 	import { PaymentReferenceField } from '$lib/components/ui';
-	import CasheaCheckbox from '../CasheaCheckbox.svelte';
 	import type { EarlyPaymentDiscountSuggestion } from '$lib/shared/purchaseOrderCredit';
 	import type { ProntoPagoInfo } from './purchaseOrderProntoPago';
 	import { formatDateOnly, formatPrice } from '$lib/utils';
@@ -82,7 +81,7 @@
 		specificRateLabel,
 		specificRateInput,
 		autoSpecificRate,
-		isCasheaSale = $bindable(),
+		isCasheaSale: _isCasheaSale = $bindable(),
 		reference,
 		notes,
 		referenceLabel,
@@ -148,11 +147,6 @@
 		{onSpecificRateInput}
 		{onUseRemainingBalance}
 	/>
-
-	<!-- Cashea (sale, solo si la venta es Cashea) -->
-	{#if kind === 'sale' && isCasheaSale && isBsPaymentMethod(rail)}
-		<CasheaCheckbox variant="gold" disabled label="Pago con Cashea" bind:isCashea={isCasheaSale} />
-	{/if}
 
 	<!-- Referencia + notas -->
 	<PaymentReferenceField

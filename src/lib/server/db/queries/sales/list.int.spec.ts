@@ -127,6 +127,34 @@ describe('consultas del listado de ventas', () => {
 			const ordered = await getAllSales({ orderBy: 'balance', orderSort: 'desc' });
 			expect(ordered.map((s) => s.id)).toEqual([high.id, low.id, paid.id, cancelled.id]);
 		});
+
+		it('descuenta casheaFinancedAmountUsd en balanceOnly, orden, stats y selección', async () => {
+			// Venta Cashea $100 con $40 inicial ya pagada + $60 financiado → saldo cliente $0
+			const casheaPaid = await createSale({
+				total: 100,
+				paidAmountBcvUsd: 40,
+				isCashea: true,
+				casheaFinancedAmountUsd: 60
+			});
+			// Venta Cashea $100 con $10 abonado + $60 financiado → saldo cliente $30
+			const casheaPartial = await createSale({
+				total: 100,
+				paidAmountBcvUsd: 10,
+				isCashea: true,
+				casheaFinancedAmountUsd: 60
+			});
+
+			const onlyWithBalance = await getAllSales({ balanceOnly: true });
+			expect(onlyWithBalance.map((s) => s.id)).toEqual([casheaPartial.id]);
+			expect(onlyWithBalance.map((s) => s.id)).not.toContain(casheaPaid.id);
+
+			const stats = await getSalesStats(new Date(Date.now() - 86_400_000).toISOString());
+			expect(stats.receivableCount).toBe(1);
+			expect(stats.receivableAmount).toBeCloseTo(30, 6);
+
+			const sel = await sumSalesForSelection({ isCashea: true });
+			expect(sel.balanceUsd).toBeCloseTo(30, 6);
+		});
 	});
 
 	describe('flags por fila', () => {

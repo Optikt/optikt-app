@@ -4,6 +4,7 @@ import {
 	SALE_PAID_EPSILON,
 	isSaleCancelled,
 	saleBalance,
+	saleCustomerTarget,
 	saleHasBalance,
 	saleIsPaid,
 	salePaymentPercent
@@ -94,5 +95,45 @@ describe('salePaymentPercent', () => {
 		expect(
 			salePaymentPercent({ total: 180, paidAmountBcvUsd: 180, status: SaleStatus.CANCELLED })
 		).toBe(0);
+	});
+});
+
+describe('Cashea financing balance rules', () => {
+	it('computes customer target and store balance excluding casheaFinancedAmountUsd', () => {
+		const casheaUnpaid = {
+			total: 100,
+			paidAmountBcvUsd: 0,
+			casheaFinancedAmountUsd: 60,
+			status: SaleStatus.PENDING
+		};
+		expect(saleCustomerTarget(casheaUnpaid)).toBe(40);
+		expect(saleBalance(casheaUnpaid)).toBe(40);
+		expect(saleHasBalance(casheaUnpaid)).toBe(true);
+		expect(saleIsPaid(casheaUnpaid)).toBe(false);
+		expect(salePaymentPercent(casheaUnpaid)).toBe(0);
+
+		const casheaPartial = { ...casheaUnpaid, paidAmountBcvUsd: 20 };
+		expect(saleBalance(casheaPartial)).toBe(20);
+		expect(salePaymentPercent(casheaPartial)).toBe(50);
+
+		const casheaInitialPaid = { ...casheaUnpaid, paidAmountBcvUsd: 40 };
+		expect(saleBalance(casheaInitialPaid)).toBe(0);
+		expect(saleHasBalance(casheaInitialPaid)).toBe(false);
+		expect(saleIsPaid(casheaInitialPaid)).toBe(true);
+		expect(salePaymentPercent(casheaInitialPaid)).toBe(100);
+	});
+
+	it('treats Nivel 6 (0% initial, 100% financed) as settled in store immediately', () => {
+		const nivel6 = {
+			total: 100,
+			paidAmountBcvUsd: 0,
+			casheaFinancedAmountUsd: 100,
+			status: SaleStatus.PENDING
+		};
+		expect(saleCustomerTarget(nivel6)).toBe(0);
+		expect(saleBalance(nivel6)).toBe(0);
+		expect(saleHasBalance(nivel6)).toBe(false);
+		expect(saleIsPaid(nivel6)).toBe(true);
+		expect(salePaymentPercent(nivel6)).toBe(100);
 	});
 });

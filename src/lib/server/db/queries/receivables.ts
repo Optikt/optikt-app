@@ -19,6 +19,7 @@ export interface ReceivableRow {
 	customerIdNumber: string | null;
 	totalAmount: number;
 	isCashea: boolean;
+	casheaFinancedAmountUsd: number;
 	totalPaid: number;
 	balance: number;
 	daysPending: number;
@@ -60,7 +61,10 @@ export async function getReceivables(
 	const conditions = [
 		isNull(sales.deletedAt),
 		sql`${sales.status} != 'CANCELLED'`,
-		gt(sql<number>`${sales.total} - ${sales.paidAmountBcvUsd}`, SALE_PAID_EPSILON)
+		gt(
+			sql<number>`${sales.total} - ${sales.paidAmountBcvUsd} - ${sales.casheaFinancedAmountUsd}`,
+			SALE_PAID_EPSILON
+		)
 	];
 
 	if (filters?.customerId) {
@@ -77,6 +81,7 @@ export async function getReceivables(
 			totalAmount: sales.total,
 			paidAmountBcvUsd: sales.paidAmountBcvUsd,
 			isCashea: sales.isCashea,
+			casheaFinancedAmountUsd: sales.casheaFinancedAmountUsd,
 			customerId: customers.id,
 			customerFirstName: customers.firstName,
 			customerLastName: customers.lastName,
@@ -86,7 +91,9 @@ export async function getReceivables(
 		.from(sales)
 		.leftJoin(customers, eq(sales.customerId, customers.id))
 		.where(and(...conditions))
-		.orderBy(desc(sql`${sales.total} - ${sales.paidAmountBcvUsd}`));
+		.orderBy(
+			desc(sql`${sales.total} - ${sales.paidAmountBcvUsd} - ${sales.casheaFinancedAmountUsd}`)
+		);
 
 	if (rows.length === 0) {
 		return {
@@ -116,7 +123,7 @@ export async function getReceivables(
 	let totalDays = 0;
 
 	const receivables: ReceivableRow[] = rows.map((r) => {
-		const balance = r.totalAmount - r.paidAmountBcvUsd;
+		const balance = Math.max(0, r.totalAmount - r.paidAmountBcvUsd - r.casheaFinancedAmountUsd);
 		const createdMs = new Date(r.saleDate).getTime();
 		const daysPending = Math.floor((now - createdMs) / (1000 * 60 * 60 * 24));
 
@@ -137,6 +144,7 @@ export async function getReceivables(
 			totalAmount: r.totalAmount,
 			totalPaid: r.paidAmountBcvUsd,
 			isCashea: r.isCashea,
+			casheaFinancedAmountUsd: r.casheaFinancedAmountUsd,
 			balance,
 			daysPending,
 			payments: salePaymentsList.map((p) => ({

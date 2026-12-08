@@ -1,8 +1,10 @@
 import { toast } from 'svelte-sonner';
 import { addPayment } from '$lib/remote/sales/payments.remote';
 import { roundCurrency } from '../paymentFormCalculations';
-import { formatPrice, getErrorMessage } from '$lib/utils';
-import type { PaymentMethod } from '$lib/shared/enums';
+import { formatPrice } from '$lib/utils/format';
+import { getErrorMessage } from '$lib/utils/errors';
+import type { PaymentMethod } from '$lib/shared/enums/paymentMethods';
+import type { AddPaymentInput } from '$lib/schemas/sales';
 
 export interface SalePaymentInput {
 	saleId?: string;
@@ -28,23 +30,36 @@ export interface SalePaymentCallbacks {
 	onPaymentAdded?: (paidAmount: number) => void;
 }
 
+/**
+ * Construye el payload de pago en tienda.
+ * Los abonos registrados en tienda (incluyendo la inicial de una venta Cashea)
+ * siempre persisten `isCasheaPayment: false` (`docs/specs/cashea-architecture.md` §1.1).
+ */
+export function buildSalePaymentPayload(
+	input: SalePaymentInput & { saleId: string; rail: PaymentMethod }
+): AddPaymentInput {
+	return {
+		saleId: input.saleId,
+		paymentMethod: input.rail,
+		paymentDate: input.paymentDate,
+		amount: roundCurrency(input.resolvedNativeAmount),
+		usdBcvAmount: input.resolvedAmountUsd,
+		exchangeRate: input.needsSpecificRate ? input.specificRateValue : undefined,
+		bcvRate: input.activeBcvRate,
+		rateType: input.rateType ?? undefined,
+		isCasheaPayment: false,
+		reference: input.referenceToSubmit,
+		notes: input.notes.trim() || undefined
+	};
+}
+
 export async function submitSalePayment(input: SalePaymentInput, callbacks: SalePaymentCallbacks) {
 	if (!input.saleId || !input.rail) return;
 	callbacks.setSubmitting(true);
 	try {
-		const result = await addPayment({
-			saleId: input.saleId,
-			paymentMethod: input.rail,
-			paymentDate: input.paymentDate,
-			amount: roundCurrency(input.resolvedNativeAmount),
-			usdBcvAmount: input.resolvedAmountUsd,
-			exchangeRate: input.needsSpecificRate ? input.specificRateValue : undefined,
-			bcvRate: input.activeBcvRate,
-			rateType: input.rateType ?? undefined,
-			isCasheaPayment: input.isCasheaSale || undefined,
-			reference: input.referenceToSubmit,
-			notes: input.notes.trim() || undefined
-		});
+		const result = await addPayment(
+			buildSalePaymentPayload({ ...input, saleId: input.saleId, rail: input.rail })
+		);
 
 		if (!result.success) {
 			toast.error(result.error ?? 'Error registrando pago');

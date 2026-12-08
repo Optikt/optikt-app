@@ -19,6 +19,7 @@ export const SALE_PAID_EPSILON = 0.01;
 export interface SaleBalanceSource {
 	total: number;
 	paidAmountBcvUsd: number;
+	casheaFinancedAmountUsd?: number;
 	status: string;
 }
 
@@ -27,30 +28,39 @@ export function isSaleCancelled(sale: SaleBalanceSource): boolean {
 }
 
 /**
- * Saldo pendiente en USD.
+ * Monto exigible directamente al cliente en tienda (total menos financiado por Cashea).
+ * En ventas regulares equivale a `sale.total`.
+ */
+export function saleCustomerTarget(sale: SaleBalanceSource): number {
+	return Math.max(0, sale.total - (sale.casheaFinancedAmountUsd ?? 0));
+}
+
+/**
+ * Saldo pendiente exigible al cliente en tienda en USD.
  * Canceladas: 0 (no aplica). Nunca negativo (un sobrepago no genera saldo negativo).
  */
 export function saleBalance(sale: SaleBalanceSource): number {
 	if (isSaleCancelled(sale)) return 0;
-	return Math.max(0, sale.total - sale.paidAmountBcvUsd);
+	return Math.max(0, sale.total - sale.paidAmountBcvUsd - (sale.casheaFinancedAmountUsd ?? 0));
 }
 
-/** ¿Queda saldo por cobrar (> 0.01)? Canceladas: false. */
+/** ¿Queda saldo por cobrar al cliente en tienda (> 0.01)? Canceladas: false. */
 export function saleHasBalance(sale: SaleBalanceSource): boolean {
 	return saleBalance(sale) > SALE_PAID_EPSILON;
 }
 
-/** ¿Venta pagada (saldo dentro de la tolerancia)? Canceladas: false (no aplica). */
+/** ¿Venta saldada por el cliente en tienda (saldo dentro de la tolerancia)? Canceladas: false. */
 export function saleIsPaid(sale: SaleBalanceSource): boolean {
 	return !isSaleCancelled(sale) && saleBalance(sale) <= SALE_PAID_EPSILON;
 }
 
 /**
- * Porcentaje cobrado 0–100 (redondeado, tope 100).
- * Canceladas: 0. Total <= 0 sin cancelar: 100.
+ * Porcentaje cobrado en tienda respecto al monto exigible al cliente (0–100, redondeado, tope 100).
+ * Canceladas: 0. Obligación en tienda <= 0.01 (p. ej. Nivel 6 sin inicial): 100.
  */
 export function salePaymentPercent(sale: SaleBalanceSource): number {
 	if (isSaleCancelled(sale)) return 0;
-	if (sale.total <= 0) return 100;
-	return Math.min(100, Math.max(0, Math.round((sale.paidAmountBcvUsd / sale.total) * 100)));
+	const target = saleCustomerTarget(sale);
+	if (target <= SALE_PAID_EPSILON) return 100;
+	return Math.min(100, Math.max(0, Math.round((sale.paidAmountBcvUsd / target) * 100)));
 }

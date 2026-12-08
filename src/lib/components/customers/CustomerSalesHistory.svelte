@@ -6,6 +6,7 @@
 	import { formatDateOnly, formatCurrency } from '$lib/utils';
 	import { getPaymentMethodLabel } from '$lib/shared/enums/salesTypes';
 	import { SALE_ITEM_TYPE_LABELS } from '$lib/shared/enums/lensTypes';
+	import { saleBalance } from '$lib/shared/saleBalance';
 	import type { HistorySale } from '$lib/server/db/queries/customerHistory';
 
 	interface Props {
@@ -32,7 +33,7 @@
 {#if sales.length > 0}
 	<div class="space-y-3">
 		{#each sales as sale (sale.id)}
-			{@const balance = sale.total - sale.paidAmountBcvUsd}
+			{@const balance = saleBalance(sale)}
 			{@const isExpanded = expandedSaleId === sale.id}
 			<div
 				class="overflow-hidden rounded-xl border border-outline-variant/30 transition-colors {isExpanded
@@ -67,7 +68,7 @@
 							<p class="font-mono text-sm font-semibold text-on-surface">
 								${formatCurrency(sale.total)}
 							</p>
-							{#if sale.status === 'PENDING' && balance > 0}
+							{#if sale.status !== 'CANCELLED' && balance > 0.01}
 								<p class="font-mono text-xs text-warning">
 									Debe: ${formatCurrency(balance)}
 								</p>
