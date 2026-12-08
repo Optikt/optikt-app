@@ -30,7 +30,7 @@ CRUD de clientes con soft-delete/reactivación, búsqueda con ranking de relevan
 
 **Historial** (`queries/customerHistory.ts`)
 
-- Ventas + cotizaciones del cliente con resolución de nombre de ítems (snapshotName → producto/lensCatalog/tratamiento/descripción libre) y solo pagos no anulados (`:174-209`).
+- Ventas + cotizaciones del cliente con resolución de nombre de ítems (snapshotName → producto/lensCatalog/tratamiento/descripción libre) y solo pagos no anulados (`:174-209`). Incluye `casheaFinancedAmountUsd` para que `CustomerSalesHistory.svelte` calcule el saldo pendiente en tienda vía `saleBalance` (sin contar lo financiado por Cashea como deuda del cliente).
 
 ## Patrones locales
 

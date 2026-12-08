@@ -5,7 +5,7 @@
 
 ## Purpose
 
-Lista de cuentas por cobrar (saldo de clientes) + registro de pago. Fuente de verdad del saldo = `total − paidAmountBcvUsd`.
+Lista de cuentas por cobrar (saldo de clientes en tienda) + registro de pago. Fuente de verdad del saldo = `max(0, total − paidAmountBcvUsd − casheaFinancedAmountUsd)` (`saleBalance`). El financiamiento Cashea se cobra en lotes semanales aparte (`docs/agents/cashea.md`), nunca como deuda directa del cliente en `/receivables`.
 
 ## Scope
 
@@ -15,7 +15,7 @@ Owner rules: el pago reutiliza tal cual `addPayment` del dominio `sales` (valida
 
 ## Reglas de dominio / invarianzas
 
-- ⚠️ **Definición de cuenta por cobrar** (`queries/receivables.ts:59-63`, spec `docs/specs/completed/receivables-multi-status.md`): `deletedAt IS NULL` ∧ `status != 'CANCELLED'` ∧ `balance > 0.01` (tolerancia `SALE_PAID_EPSILON` de `shared/saleBalance.ts`, alineada con `dashboard` y el listado de ventas; antes era `> 0`). El estado **no** determina la deuda: solo CANCELLED excluye — incluye PENDING/IN_PROGRESS/READY/COMPLETED, porque un `voidPayment` puede dejar una venta COMPLETED bajo pagada.
+- ⚠️ **Definición de cuenta por cobrar** (`queries/receivables.ts`, spec `docs/specs/completed/receivables-multi-status.md`): `deletedAt IS NULL` ∧ `status != 'CANCELLED'` ∧ `balance > 0.01` donde `balance = total − paidAmountBcvUsd − casheaFinancedAmountUsd` (tolerancia `SALE_PAID_EPSILON` de `shared/saleBalance.ts`, alineada con `dashboard` y el listado de ventas). Ventas Cashea con inicial ya cobrada (o Nivel 6 `0%` inicial) tienen `balance = 0` y no aparecen en `/receivables`. El estado **no** determina la deuda: solo CANCELLED excluye — incluye PENDING/IN_PROGRESS/READY/COMPLETED, porque un `voidPayment` puede dejar una venta COMPLETED bajo pagada.
 - No duplicar el filtro inline: viven dashboard (`pendingPayments`) y `/receivables` reutilizándolo (spec `:29-36`).
 - Pago desde `/receivables` reutiliza `addSalePayment` tal cual (`receivables.remote.ts:59`): **no cambia el estado manualmente**; el toast "Venta completada" es solo informativo (`+page.svelte:132-136`).
 - Orden por saldo DESC; los pagos se agrupan por venta en una sola query (`receivables.ts:88,97-110`).
@@ -28,7 +28,7 @@ Owner rules: el pago reutiliza tal cual `addPayment` del dominio `sales` (valida
 
 ## Testing
 
-- Hueco: `getReceivables` sin tests — la primera regla no trivial que toque este dominio debería venir con spec (la definición de elegibilidad vive en `docs/specs/completed/receivables-multi-status.md:29-36`).
+- Integración: `queries/receivables.int.spec.ts` (verifica exclusión de ventas Cashea con inicial cubierta / Nivel 6 e inclusión por el saldo restante de la inicial).
 
 ## Known gaps / tech debt
 

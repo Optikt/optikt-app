@@ -40,7 +40,7 @@
 			"description": "Cuentas por cobrar",
 			"globs": [
 				"src/lib/remote/receivables.remote.ts",
-				"src/lib/server/db/queries/receivables.ts",
+				"src/lib/server/db/queries/receivables*",
 				"src/routes/(app)/receivables/**"
 			]
 		},

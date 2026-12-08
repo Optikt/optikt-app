@@ -10,8 +10,9 @@
  * 4. total = exento + baseImponible + iva.
  * 5. exento/base en 0 se envían como 0 (el agente no imprime líneas en 0).
  * 6. Redondeo compensado: Σ items == subtotal == exento + baseImponible exacto.
- * 7. Cashea: si la venta es financiada se agrega {method:"Cashea"} por la
- *    parte NO cobrada, de modo que Σ payments == total.
+ * 7. Cashea: si la venta es financiada se agrega {method:"Cashea"} por el
+ *    monto financiado (o el remanente en ventas legacy sin casheaFinancedAmountUsd);
+ *    cuando la inicial está cubierta, Σ payments == total exacto.
  */
 import { decomposePrice } from '$lib/shared/tax';
 import { computeDiscount } from '$lib/utils';
@@ -42,6 +43,7 @@ export interface TickeraSaleInput {
 	snapshotTaxRate: number;
 	totalUsd: number;
 	isCashea: boolean;
+	casheaFinancedAmountUsd?: number;
 	rows: TickeraRowInput[];
 	payments: TickeraPaymentInput[];
 	bcvRate: number;
@@ -158,11 +160,25 @@ export function buildTickeraPayload(input: TickeraSaleInput): TickeraPayload {
 	}));
 	const paidBs = r2(registeredBs.reduce((a, p) => a + p.amount, 0));
 
-	// ---- 6. Cashea: el financiado (no cobrado) figura en el recibo ----
-	const casheaRemainderBs = input.isCashea ? r2(totalBs - paidBs) : 0;
+	// ---- 6. Cashea: el monto financiado figura en el recibo ----
+	let casheaAmountBs = 0;
+	if (input.isCashea) {
+		const financedUsd = input.casheaFinancedAmountUsd ?? 0;
+		if (financedUsd > 0.01) {
+			const rawFinancedBs = r2(financedUsd * bcvRate);
+			const remainderBs = r2(totalBs - paidBs);
+			// Si la inicial ya fue cubierta (diferencia <= 0.02 Bs por redondeo),
+			// absorbemos ±0.01 Bs para mantener Σ payments === totalBs exacto.
+			casheaAmountBs =
+				Math.abs(remainderBs - rawFinancedBs) <= 0.02 ? Math.max(0, remainderBs) : rawFinancedBs;
+		} else {
+			// Legacy: ventas Cashea previas al módulo sin casheaFinancedAmountUsd
+			casheaAmountBs = r2(totalBs - paidBs);
+		}
+	}
 	const tickeraPayments: TickeraPayload['payments'] =
-		casheaRemainderBs > 0.01
-			? [...registeredBs, { method: 'Cashea', amount: casheaRemainderBs }]
+		casheaAmountBs > 0.01
+			? [...registeredBs, { method: 'Cashea', amount: casheaAmountBs }]
 			: registeredBs;
 
 	const d = fromISO(input.saleDate);

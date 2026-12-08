@@ -6,6 +6,7 @@ import { getSaleItemsWithDetails } from '$lib/server/db/queries/sales/items';
 import { getSalePayments } from '$lib/server/db/queries/sales/payments';
 import { findSaleByIdWithRelations } from '$lib/server/db/queries/sales/reads';
 import { findSaleItemGroups } from '$lib/server/db/queries/sales/itemGroups';
+import { findCasheaOrderBySaleId } from '$lib/server/db/queries/cashea/orders';
 import { orderLinesByGroups } from '$lib/shared/saleItemGroups';
 import { getExchangeRateValue } from '$lib/server/exchangeRates/service';
 
@@ -25,18 +26,20 @@ export const load: PageServerLoad = async ({ params, locals }) => {
 		error(409, 'No se puede imprimir una venta cancelada');
 	}
 
-	const [rawItems, payments, settings, bcvRate, groups] = await Promise.all([
+	const [rawItems, payments, settings, bcvRate, groups, casheaOrder] = await Promise.all([
 		getSaleItemsWithDetails(params.id),
 		getSalePayments(params.id),
 		getSettings(),
 		getExchangeRateValue('USD'),
-		findSaleItemGroups(params.id)
+		findSaleItemGroups(params.id),
+		findCasheaOrderBySaleId(params.id)
 	]);
 	// Lines of each person together (names are not printed).
 	const items = orderLinesByGroups(rawItems, groups, (i) => i.parentSaleItemId);
 
 	return {
 		bcvRate: bcvRate ?? null,
+		casheaOrder,
 		items,
 		payments,
 		sale,

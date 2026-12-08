@@ -116,6 +116,7 @@ export const printTickeraReceipt = command(PrintTickeraSchema, async (data) => {
 		snapshotTaxRate: sale.snapshotTaxRate,
 		totalUsd: sale.total,
 		isCashea: sale.isCashea,
+		casheaFinancedAmountUsd: sale.casheaFinancedAmountUsd,
 		rows: rows.map((item) => ({
 			description: describeItem(item),
 			quantity: item.quantity,

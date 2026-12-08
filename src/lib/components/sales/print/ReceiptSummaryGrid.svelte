@@ -17,6 +17,9 @@
 		discountOnBase: number;
 		ivaRate: number | null;
 		saleTotal: number;
+		casheaFinancedAmountUsd?: number;
+		casheaInstallmentsCount?: number | null;
+		casheaReference?: string | null;
 		remainingAmount: number;
 		showRemainingAmount: boolean;
 	}
@@ -28,9 +31,14 @@
 		discountOnBase,
 		ivaRate,
 		saleTotal,
+		casheaFinancedAmountUsd = 0,
+		casheaInstallmentsCount = null,
+		casheaReference = null,
 		remainingAmount,
 		showRemainingAmount
 	}: Props = $props();
+
+	let hasCasheaFinancing = $derived(casheaFinancedAmountUsd > 0.01);
 </script>
 
 <section class="receipt-grid grid grid-cols-2 gap-[10px]">
@@ -39,7 +47,7 @@
 			Pagos registrados
 		</p>
 
-		{#if payments.length === 0}
+		{#if payments.length === 0 && !hasCasheaFinancing}
 			<p class="mt-3 text-[10px] text-slate-400 italic">
 				Sin pagos registrados al momento de generar este recibo
 			</p>
@@ -66,6 +74,27 @@
 						</p>
 					</div>
 				{/each}
+				{#if hasCasheaFinancing}
+					<div class="border-b-[0.5px] border-[#f0f0f0] last:border-b-0">
+						<div class="flex items-start justify-between gap-3">
+							<p class="min-w-0 text-[10px] font-medium text-slate-950">
+								Financiado Cashea{#if casheaInstallmentsCount}
+									({casheaInstallmentsCount} cuotas){/if}:
+							</p>
+							<p
+								class="shrink-0 text-right font-mono text-[10px] font-medium text-slate-950 tabular-nums"
+							>
+								{formatPrice(casheaFinancedAmountUsd)}
+							</p>
+						</div>
+						<p class="text-[9.5px] text-slate-500">
+							{#if casheaReference}
+								Ref: {casheaReference} |
+							{/if}
+							Cuotas por app Cashea
+						</p>
+					</div>
+				{/if}
 			</div>
 		{/if}
 	</div>
@@ -133,6 +162,15 @@
 				<span>Total</span>
 				<span class="font-mono tabular-nums">{formatPrice(saleTotal)}</span>
 			</div>
+
+			{#if hasCasheaFinancing}
+				<div class="flex items-center justify-between gap-3 pt-[3px] text-[10px] text-slate-700">
+					<span>Financiado Cashea</span>
+					<span class="font-mono text-slate-950 tabular-nums">
+						-{formatPrice(casheaFinancedAmountUsd)}
+					</span>
+				</div>
+			{/if}
 
 			{#if showRemainingAmount}
 				<div class="mt-[5px] border-t-[0.5px] border-[#eee] pt-[5px]">

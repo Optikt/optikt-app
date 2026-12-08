@@ -37,6 +37,16 @@ Owner rules:
   - Los montos por tramo en `cashea_tranches` son estimaciones visuales individuales; la proyección de lote y `cashea_settlements` calculan **IVA, ISLR y Factoring (`SUMPRODUCT` sin redondeo intermedio por tramo) sobre el agregado del lote semanal**.
 - En `cashea_settlements`: `actualReceivedUsd` es canónico obligatorio; `receivedAmountVes` y `settlementExchangeRate` son opcionales (`null` cuando se concilia con Reporte Semanal USD antes de nota bancaria en Bs); `manualAdjustmentUsd` absorbe notas de débito post-lote sin mutar cierres históricos.
 
+**Órdenes de venta Cashea (`server/cashea/ordersCore.ts`, `queries/cashea/orders.ts`)**
+
+- `syncCasheaOrderForSaleCreate` / `syncCasheaOrderForSaleUpdate` / `cancelCasheaOrderForSale` corren **dentro de la `db.transaction(tx)` de la venta** y mantienen `sales.cashea_financed_amount_usd === cashea_orders.financed_amount_usd` (`0` si la venta no es Cashea o está cancelada).
+- Monto mínimo financiado: **`financedAmountUsd >= $1.00`** (`SaleCasheaConfigSchema` + `orderPayload.ts`), garantizando `gross_amount_usd > 0` en todos los tramos.
+- **Protección de tramos `SETTLED`:** si la orden ya tiene al menos un tramo `SETTLED`, editar la venta solo permite cambiar `casheaReference`; intentar desactivar Cashea, cambiar plan/cuotas/inicial, total o fecha de venta falla explícitamente.
+- **Toggle Cashea OFF → ON:** si ningún tramo está `SETTLED`, desactivar Cashea elimina físicamente `cashea_orders` (y cascada sus tramos `PENDING`) para que reactivar Cashea en la misma venta nunca colisione con `UNIQUE(sale_id)`.
+- **Cancelación de venta:** `cancelCasheaOrderForSale` marca `cashea_orders.status = CANCELLED`, cancela únicamente tramos `PENDING` y **preserva intactos los tramos `SETTLED`** (dinero ya depositado en un lote cerrado), poniendo `sales.cashea_financed_amount_usd = 0`.
+- **Contratos compartidos hacia PR 3:** `recomputeCasheaOrderSettlementStatus(orderId, tx)` en `queries/cashea/orders.ts` recalcula el estado de la orden según sus tramos (`OPEN` / `PARTIALLY_SETTLED` / `SETTLED`, sin tocar `CANCELLED`).
+- **UI de ventas (`components/cashea/sales/`):** `casheaSaleDraft.ts` gestiona el borrador de financiamiento en nueva venta, conversión de presupuesto y edición. En edición con orden existente, ancla `financedAnchorUsd` al cambiar ítems/total (la diferencia va a la inicial en tienda) salvo que el operador toque explícitamente los campos de Cashea. `CasheaFinancingForm.svelte` respeta modo `locked` cuando existen tramos `SETTLED`.
+
 ## Patrones locales
 
 - Patrón shell/core (DT9): lógica transaccional en `src/lib/server/cashea/*Core.ts` con `ActionContext` explícito; remotes en `src/lib/remote/cashea/*.remote.ts` solo validan auth y delegan.
@@ -44,12 +54,12 @@ Owner rules:
 
 ## Testing
 
-- Unit puro: `src/lib/shared/casheaCalculations.spec.ts` (verificado contra filas reales de `Control_Cashea_Optikt_Definitivo.xlsx`, bordes IEEE-754, ISLR `.XX5`, rollover domingo 22:30 VET y `SUMPRODUCT` de lote), `src/lib/schemas/cashea.spec.ts`, `src/lib/server/cashea/plansCore.spec.ts` y `src/lib/components/cashea/plans/casheaPlanForm.spec.ts`.
-- Integración DB real (Testcontainers Postgres 16 + migraciones): `src/lib/server/cashea/plansCore.int.spec.ts`.
+- Unit puro: `src/lib/shared/casheaCalculations.spec.ts` (verificado contra filas reales de `Control_Cashea_Optikt_Definitivo.xlsx`, bordes IEEE-754, ISLR `.XX5`, rollover domingo 22:30 VET y `SUMPRODUCT` de lote), `src/lib/schemas/cashea.spec.ts`, `src/lib/server/cashea/plansCore.spec.ts`, `src/lib/server/cashea/ordersCore.spec.ts`, `src/lib/components/cashea/plans/casheaPlanForm.spec.ts` y `src/lib/components/cashea/sales/casheaSaleDraft.spec.ts`.
+- Integración DB real (Testcontainers Postgres 16 + migraciones): `src/lib/server/cashea/plansCore.int.spec.ts` y `src/lib/server/cashea/ordersCore.int.spec.ts` (toggle OFF→ON sin colisión `UNIQUE(sale_id)`, protección de tramos `SETTLED` en edición/cancelación, reapertura en void de pago).
 
 ## Known gaps / tech debt
 
-- 🟡 PRs 2–5 pendientes de integrar sobre estas fundaciones (`docs/specs/cashea-architecture.md` §3): flujo de ventas/recibos (PR 2, validar mínimo `financedAmountUsd >= $1.00` antes de insertar tramos para garantizar `gross_amount_usd > 0`), vista de lotes semanales `/cashea` (PR 3, hoy `/cashea` redirige a `/cashea/plans`; usar lock transaccional por `cycle_start_date` al conciliar), integración P&L `/cash` y reportes (PR 4), y script de backfill/limpieza del Excel (PR 5).
+- 🟡 PRs 3–5 pendientes (`docs/specs/cashea-architecture.md` §3): vista de lotes semanales `/cashea` y conciliación BNC (PR 3, hoy `/cashea` redirige a `/cashea/plans`; usar lock transaccional por `cycle_start_date` al conciliar), integración P&L `/cash` y reportes (PR 4), y script de backfill/limpieza del Excel (PR 5).
 
 ## Planes completados
 

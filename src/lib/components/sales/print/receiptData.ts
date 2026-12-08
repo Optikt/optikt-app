@@ -7,6 +7,12 @@ import { computeDiscount, formatCurrency, formatDate, formatPrice } from '$lib/u
 import { computeTaxBreakdown, type TaxableItem } from '$lib/shared/tax';
 import { computeAdjustedTaxBreakdown } from '$lib/components/sales/saleItemHelpers';
 import { hasHalfLetterReceiptOverflowRisk } from '$lib/utils/printDocumentItems';
+import { SALE_PAID_EPSILON, saleBalance } from '$lib/shared/saleBalance';
+
+export interface ReceiptCasheaOrderInfo {
+	installmentsCount: number;
+	casheaReference: string | null;
+}
 
 export interface RenderedRow {
 	key: string;
@@ -41,6 +47,9 @@ export interface ReceiptViewModel {
 	ivaRate: number | null;
 	remainingAmount: number;
 	showRemainingAmount: boolean;
+	casheaFinancedAmountUsd: number;
+	casheaInstallmentsCount: number | null;
+	casheaReference: string | null;
 	showAdditionalPayments: boolean;
 	renderedRows: RenderedRow[];
 	halfLetterOverflowRisk: boolean;
@@ -109,7 +118,8 @@ export function buildReceiptViewModel(
 	sale: SaleWithRelations,
 	items: SaleItemWithDetails[],
 	payments: SalePayment[],
-	settings: ReceiptSettings
+	settings: ReceiptSettings,
+	casheaOrder: ReceiptCasheaOrderInfo | null = null
 ): ReceiptViewModel {
 	const formattedOrderNumber = `#${String(sale.orderNumber).padStart(4, '0')}`;
 	const businessName = settings.businessName?.trim() || 'Optikt';
@@ -140,8 +150,15 @@ export function buildReceiptViewModel(
 		adjusted.subtotalBeforeGlobal - adjusted.taxableBase - adjusted.exemptTotal;
 	const hasDiscount = sale.discount > 0;
 	const ivaRate = sale.snapshotTaxRate > 0 ? sale.snapshotTaxRate : null;
-	const remainingAmount = Math.max(0, sale.total - sale.paidAmountBcvUsd);
-	const showRemainingAmount = payments.length > 0 && remainingAmount > 0.01;
+	const casheaFinancedAmountUsd = sale.casheaFinancedAmountUsd ?? 0;
+	const hasCasheaFinancing = casheaFinancedAmountUsd > SALE_PAID_EPSILON;
+	const casheaInstallmentsCount = hasCasheaFinancing
+		? (casheaOrder?.installmentsCount ?? null)
+		: null;
+	const casheaReference = hasCasheaFinancing ? casheaOrder?.casheaReference?.trim() || null : null;
+	const remainingAmount = saleBalance(sale);
+	const showRemainingAmount =
+		(payments.length > 0 || hasCasheaFinancing) && remainingAmount > SALE_PAID_EPSILON;
 	const showAdditionalPayments = sale.status !== SaleStatus.CANCELLED;
 
 	const treatmentGroups = items.reduce<Record<string, SaleItemWithDetails[]>>((groups, item) => {
@@ -171,7 +188,7 @@ export function buildReceiptViewModel(
 		]);
 	const halfLetterOverflowRisk = hasHalfLetterReceiptOverflowRisk({
 		itemLineCount: renderedRows.length,
-		paymentCount: payments.length
+		paymentCount: payments.length + (hasCasheaFinancing ? 1 : 0)
 	});
 	const placeholderRows = halfLetterOverflowRisk ? compactPlaceholderRows : defaultPlaceholderRows;
 
@@ -194,6 +211,9 @@ export function buildReceiptViewModel(
 		ivaRate,
 		remainingAmount,
 		showRemainingAmount,
+		casheaFinancedAmountUsd,
+		casheaInstallmentsCount,
+		casheaReference,
 		showAdditionalPayments,
 		renderedRows,
 		halfLetterOverflowRisk,

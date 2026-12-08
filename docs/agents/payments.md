@@ -25,8 +25,9 @@ Owner rules: aquí vive el mecanismo transversal de dinero; las **semánticas po
 **Venta (moneda de pago vs venta)**
 
 - El monto USD-BCV canónico es el que **ingresa el usuario** (`data.usdBcvAmount`); no recalcular monto×tasa (drift de float, `server/sales/addSalePayment.ts:19-21`).
-- Saldos de venta siempre en USD-BCV: `recalcSalePaidAmount` suma `amountBcvUsd` de pagos no anulados.
-- `exchangeRate` exigida para métodos no-Bs; void de venta: soft-delete `voidedAt`; venta COMPLETED/READY que queda subpagada revierte estado (tolerancia 0.01).
+- Saldos de venta siempre en USD-BCV: `recalcSalePaidAmount` suma `amountBcvUsd` de pagos no anulados. El saldo del cliente en tienda es `saleBalance(sale) = max(0, total − paidAmountBcvUsd − casheaFinancedAmountUsd)`.
+- `isCasheaPayment` en `sale_payments` queda siempre en `false` para pagos nuevos (`addSalePayment.ts`, `salePaymentSubmit.ts`; checkbox eliminado de `PaymentRailSection.svelte`). Para ventas Cashea con financiamiento > 0, `addSalePaymentCore` bloquea la fila de `sales` (`FOR UPDATE`) y valida que el nuevo pago no supere `saleBalance(sale) + 0.01`.
+- `exchangeRate` exigida para métodos no-Bs; void de venta: soft-delete `voidedAt`; venta COMPLETED/READY que queda subpagada (`saleBalance > 0.01`) revierte estado.
 - ⚠️ **Anulación cascada pago→beneficios (compras) solo existe en el adapter** (`voidPurchaseOrderPayment`), no es trigger de DB — anular siempre vía adapter, nunca con UPDATE directo. Segunda anulación → null → error controlado.
 
 **Compra (settlement currency + pronto pago)**

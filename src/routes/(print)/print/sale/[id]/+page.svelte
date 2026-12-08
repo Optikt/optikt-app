@@ -16,8 +16,9 @@
 	const items = untrack(() => data.items) as SaleItemWithDetails[];
 	const payments = untrack(() => data.payments) as SalePayment[];
 	const settings = untrack(() => data.settings);
+	const casheaOrder = untrack(() => data.casheaOrder);
 
-	const vm = buildReceiptViewModel(sale, items, payments, settings);
+	const vm = buildReceiptViewModel(sale, items, payments, settings, casheaOrder);
 </script>
 
 <svelte:head>
@@ -71,6 +72,9 @@
 			discountOnBase={vm.discountOnBase}
 			ivaRate={vm.ivaRate}
 			saleTotal={vm.saleTotal}
+			casheaFinancedAmountUsd={vm.casheaFinancedAmountUsd}
+			casheaInstallmentsCount={vm.casheaInstallmentsCount}
+			casheaReference={vm.casheaReference}
 			remainingAmount={vm.remainingAmount}
 			showRemainingAmount={vm.showRemainingAmount}
 		/>

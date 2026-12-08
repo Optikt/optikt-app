@@ -24,6 +24,9 @@ PDF A4 server-side vía Chromium headless (puppeteer-core + @sparticuz/chromium)
 - Recibo A4 inline con `Cache-Control: no-store` (`routes/api/pdf/sale/[id]/+server.ts:24-32`).
 
 - **Orden por persona** en recibo A4/PDF (`print/sale`, `print/quote`) y tickera: las líneas se ordenan con `orderLinesByGroups` (`shared/saleItemGroups.ts`) para que cada persona quede junta ("montura, cristal, montura, cristal"; compartida "montura ×2, cristal, cristal"). **No se imprimen nombres.** Sin grupos el orden es el de siempre.
+- **Desglose Cashea en tickera y PDF media carta**:
+  - **Tickera (`shared/tickera.ts`, `printing.remote.ts`)**: si `isCashea && casheaFinancedAmountUsd > 0.01`, la línea `{ method: 'Cashea' }` usa `r2(casheaFinancedAmountUsd * bcvRate)` (absorbiendo `±0.01 Bs` de redondeo cuando la inicial está cubierta para que `Σ payments === totalBs`), sin inflarse si la inicial aún está parcialmente pendiente. Ventas legacy (`casheaFinancedAmountUsd === 0`) preservan `r2(totalBs - paidBs)`.
+  - **Recibo PDF media carta (`print/sale/[id]`, `components/sales/print/{receiptData.ts,ReceiptSummaryGrid.svelte}`)**: carga `casheaOrder` en paralelo, calcula `remainingAmount = saleBalance(sale)`, contabiliza la línea de Cashea (`+1`) en `hasHalfLetterReceiptOverflowRisk`, y muestra `Financiado Cashea (N cuotas)` tanto en el recuadro de pagos (incluso con `0` pagos en tienda en Nivel 6) como en `Totales`.
 
 ## Patrones locales
 
@@ -36,6 +39,7 @@ PDF A4 server-side vía Chromium headless (puppeteer-core + @sparticuz/chromium)
 
 - `server/pdf.test.ts`: normalizePdfUrl, shutdown handler (errores tragados, finalize al final, registro único de señales), señales reales SIGTERM/SIGINT cierran antes de exit.
 - Specs de tokens: `utils/printDocumentItems.spec.ts`.
+- Specs de recibos Cashea: `shared/tickera.spec.ts` y `components/sales/print/receiptData.spec.ts`.
 
 ## Known gaps / tech debt
 

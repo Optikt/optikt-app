@@ -117,6 +117,101 @@ describe('buildTickeraPayload — contrato V3', () => {
 		expect(p.payments).toEqual([{ method: 'Pago Movil', amount: 316.8 }]);
 	});
 
+	it('Cashea con casheaFinancedAmountUsd e inicial parcial → imprime solo el monto financiado', () => {
+		const p = buildTickeraPayload(
+			baseInput({
+				totalUsd: 100,
+				isCashea: true,
+				casheaFinancedAmountUsd: 60,
+				bcvRate: 50,
+				rows: [
+					{
+						description: 'Item Exento',
+						quantity: 1,
+						unitPrice: 100,
+						discount: 0,
+						discountType: 'FIXED',
+						snapshotIsTaxable: false
+					}
+				],
+				payments: [{ method: 'Pago Movil', amount: 500, isBs: true, amountBcvUsd: 10 }]
+			})
+		);
+
+		expect(p.totals.total).toBe(5000);
+		expect(p.payments).toEqual([
+			{ method: 'Pago Movil', amount: 500 },
+			{ method: 'Cashea', amount: 3000 }
+		]);
+	});
+
+	it('Cashea con casheaFinancedAmountUsd e inicial completa → Σ payments === totalBs exacto', () => {
+		const p = buildTickeraPayload(
+			baseInput({
+				totalUsd: 100,
+				isCashea: true,
+				casheaFinancedAmountUsd: 60,
+				bcvRate: 50,
+				rows: [
+					{
+						description: 'Item Exento',
+						quantity: 1,
+						unitPrice: 100,
+						discount: 0,
+						discountType: 'FIXED',
+						snapshotIsTaxable: false
+					}
+				],
+				payments: [{ method: 'Pago Movil', amount: 2000, isBs: true, amountBcvUsd: 40 }]
+			})
+		);
+
+		expect(p.payments).toEqual([
+			{ method: 'Pago Movil', amount: 2000 },
+			{ method: 'Cashea', amount: 3000 }
+		]);
+		expect(p.payments.reduce((acc, pm) => acc + pm.amount, 0)).toBe(p.totals.total);
+	});
+
+	it('Cashea absorbe ±0.01 Bs de redondeo cuando la inicial está cubierta', () => {
+		const p = buildTickeraPayload(
+			baseInput({
+				totalUsd: 100,
+				isCashea: true,
+				casheaFinancedAmountUsd: 60,
+				bcvRate: 50.005,
+				rows: [
+					{
+						description: 'Item Exento',
+						quantity: 1,
+						unitPrice: 100,
+						discount: 0,
+						discountType: 'FIXED',
+						snapshotIsTaxable: false
+					}
+				],
+				payments: [{ method: 'Pago Movil', amount: 2000.19, isBs: true, amountBcvUsd: 40 }]
+			})
+		);
+
+		expect(r2(p.payments.reduce((acc, pm) => acc + pm.amount, 0))).toBe(p.totals.total);
+	});
+
+	it('Cashea legacy (casheaFinancedAmountUsd = 0) preserva el cálculo r2(totalBs - paidBs)', () => {
+		const p = buildTickeraPayload(
+			baseInput({
+				isCashea: true,
+				casheaFinancedAmountUsd: 0,
+				payments: [{ method: 'Pago Movil', amount: 100, isBs: true, amountBcvUsd: null }]
+			})
+		);
+
+		expect(p.payments).toEqual([
+			{ method: 'Pago Movil', amount: 100 },
+			{ method: 'Cashea', amount: 216.8 }
+		]);
+	});
+
 	it('pago en USD se convierte a Bs por amountBcvUsd', () => {
 		const p = buildTickeraPayload(
 			baseInput({
